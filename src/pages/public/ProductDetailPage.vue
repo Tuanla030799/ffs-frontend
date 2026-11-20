@@ -6,14 +6,19 @@
     />
 
     <div v-if="loading && !product" class="space-y-12">
-      <section class="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1.45fr)_minmax(360px,0.85fr)]">
+      <section class="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(360px,0.95fr)]">
         <div class="grid min-w-0 gap-4 md:grid-cols-[64px_minmax(0,1fr)]">
           <div
             class="order-2 flex gap-2 overflow-hidden md:order-1 md:flex-col md:overflow-visible"
           >
-            <UiSkeleton v-for="i in 5" :key="i" variant="block" class="h-16 w-16 shrink-0" />
+            <UiSkeleton
+              v-for="i in 5"
+              :key="i"
+              variant="block"
+              class="aspect-[3/4] w-16 shrink-0 md:aspect-[5/6]"
+            />
           </div>
-          <UiSkeleton variant="block" class="order-1 aspect-square md:order-2" />
+          <UiSkeleton variant="block" class="order-1 aspect-[3/4] md:order-2 md:aspect-[5/6]" />
         </div>
 
         <aside class="min-w-0 space-y-7">
@@ -43,7 +48,7 @@
       </UiButton>
     </div>
     <div v-else-if="product" class="space-y-12">
-      <section class="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1.45fr)_minmax(360px,0.85fr)]">
+      <section class="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(360px,0.95fr)]">
         <div class="grid min-w-0 gap-4 md:grid-cols-[64px_minmax(0,1fr)]">
           <div
             class="order-2 flex max-w-full gap-2 overflow-x-auto pb-1 md:order-1 md:flex-col md:overflow-visible md:pb-0"
@@ -52,7 +57,7 @@
               v-for="image in galleryImages"
               :key="image.url || image.fileId"
               type="button"
-              class="h-16 w-16 shrink-0 overflow-hidden rounded-md border bg-[#f3f3f1] transition hover:border-black"
+              class="aspect-[3/4] w-16 shrink-0 overflow-hidden rounded-md border bg-[#f3f3f1] transition hover:border-black md:aspect-[5/6]"
               :class="selectedImage === image.url ? 'border-black' : 'border-transparent'"
               :aria-label="`Xem ảnh ${galleryImages.indexOf(image) + 1}`"
               :aria-current="selectedImage === image.url ? 'true' : undefined"
@@ -70,7 +75,13 @@
           </div>
 
           <div class="order-1 min-w-0 md:order-2">
-            <div class="relative aspect-square overflow-hidden rounded-lg bg-[#f3f3f1]">
+            <!--
+              Ảnh sản phẩm được tải lên theo tỉ lệ dọc của Instagram (phần lớn 1200x1600, tức 3:4),
+              số còn lại gần vuông. Mobile dùng khung 3:4; từ md trở lên dùng khung 5:6 cho đỡ cao,
+              ảnh 3:4 bị cắt khoảng 10% ở hai mép trên/dưới (xem galleryImageFit). Nền trắng để
+              ảnh vuông (thường là ảnh sản phẩm nền trắng) hoà vào trang thay vì lộ hai dải xám.
+            -->
+            <div class="relative aspect-[3/4] overflow-hidden rounded-lg bg-white md:aspect-[5/6]">
               <Swiper
                 class="product-gallery-swiper h-full w-full"
                 :initial-slide="selectedImageIndex"
@@ -83,9 +94,10 @@
                 <SwiperSlide v-for="image in gallerySlides" :key="image.url" class="!h-full">
                   <StorefrontImage
                     :src="image.url"
-                    fit="cover"
-                    class="h-full w-full object-cover"
+                    :fit="galleryImageFit[image.url] || 'contain'"
+                    class="h-full w-full"
                     :alt="image.altText || product.name"
+                    @load="handleGalleryImageLoad(image.url, $event)"
                   >
                     <template #fallback>
                       <div class="grid h-full place-items-center text-black/40">Chưa có ảnh</div>
@@ -396,6 +408,17 @@ const selectedImageIndex = computed(() =>
     0,
   ),
 )
+// BE không trả kích thước ảnh nên chỉ biết tỉ lệ thật sau khi ảnh tải xong: mặc định
+// object-contain (không cắt, ở desktop chỉ hẹp hơn khung một chút). Ảnh dọc gần 3:4–4:5 như ảnh
+// Instagram thì chuyển sang object-cover để phủ kín khung: khung 5:6 ở desktop cắt tối đa ~11%
+// trên/dưới, khung 3:4 ở mobile cắt tối đa ~9% hai bên. Ảnh vuông hoặc ngang giữ contain để không
+// mất phần giày.
+const galleryImageFit = ref<Record<string, 'cover' | 'contain'>>({})
+function handleGalleryImageLoad(url: string, image: HTMLImageElement) {
+  if (!image.naturalWidth || !image.naturalHeight) return
+  const ratio = image.naturalWidth / image.naturalHeight
+  galleryImageFit.value[url] = ratio >= 0.74 && ratio <= 0.82 ? 'cover' : 'contain'
+}
 
 const skus = computed(() => asArray(product.value?.skus))
 const variantSkus = computed(() => {

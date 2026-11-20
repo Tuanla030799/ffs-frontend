@@ -9,6 +9,7 @@
     :decoding="decoding"
     :class="[fitClass, attrs.class]"
     @error="handleError"
+    @load="handleLoad"
   />
   <slot v-else name="fallback" />
 </template>
@@ -19,6 +20,12 @@ import { resolveFileUrl } from '@/lib/fileUrl'
 import { DEFAULT_OG_IMAGE_PATH } from '@/lib/seo'
 
 defineOptions({ inheritAttrs: false })
+
+const emit = defineEmits<{
+  // Phát cả khi ảnh đã tải xong trước lúc hydrate (xem onMounted) để nơi dùng đọc được kích
+  // thước thật của ảnh.
+  load: [image: HTMLImageElement]
+}>()
 
 const props = withDefaults(
   defineProps<{
@@ -77,12 +84,18 @@ watch([sourceSrc, fallbackSrc], () => {
   fallbackFailed.value = false
 })
 
-// Ảnh có thể đã lỗi khi trình duyệt tải HTML SSR, trước lúc Vue gắn @error: kiểm tra lại
-// sau khi mount để vẫn chuyển sang ảnh dự phòng.
+// Ảnh có thể đã tải xong hoặc lỗi khi trình duyệt tải HTML SSR, trước lúc Vue gắn @load/@error:
+// kiểm tra lại sau khi mount để vẫn phát sự kiện load hoặc chuyển sang ảnh dự phòng.
 onMounted(() => {
   const image = imageRef.value
-  if (image?.complete && image.naturalWidth === 0) handleError()
+  if (!image?.complete) return
+  if (image.naturalWidth === 0) handleError()
+  else emit('load', image)
 })
+
+function handleLoad(event: Event) {
+  emit('load', event.target as HTMLImageElement)
+}
 
 function handleError() {
   if (!sourceFailed.value && sourceSrc.value && fallbackSrc.value) {
