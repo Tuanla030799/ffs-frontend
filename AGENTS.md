@@ -115,8 +115,10 @@ Nuxt `srcDir` is `src/` and several Nuxt directories are renamed (`dir` in `nuxt
 - `src/composables/`, `src/stores/app.ts` (auth session, theme, loading counters),
   `src/config/` (`env.ts`, `brand.ts`, `adminNav.ts`), `src/services/`, `src/types/`,
   `src/style.css` (Tailwind import and `--ui-*` design tokens).
-- `server/`: Nitro plugins and routes (`plugins/edge-cache.ts`, `routes/robots.txt.ts`,
-  `routes/sitemap.xml.ts`).
+- `server/`: Nitro plugins, routes and helpers (`plugins/edge-cache.ts`, `routes/robots.txt.ts`,
+  `routes/sitemap.xml.ts`, `routes/_cache/purge.post.ts`, `utils/`). Every server route must set a
+  `Cache-Control` header: with Workers Cache on, a response without one is cached for 2 hours.
+- `scripts/`: Node scripts used by the deploy workflow (`carry-over-assets.mjs`).
 - `.github/workflows/`: CI (lint, typecheck, Node build, Docker build), CI Cloudflare
   (`build:cf` + `wrangler deploy --dry-run`) and manual deploy workflows.
 - The import alias `@/` maps to `src/`.
@@ -138,7 +140,14 @@ Nuxt `srcDir` is `src/` and several Nuxt directories are renamed (`dir` in `nuxt
     asyncData result plus local reloads. Do not copy asyncData into refs with watchers: watchers
     do not run during SSR.
   - On partial failures use `Promise.allSettled` and set `event.context.skipEdgeCache = true` so
-    incomplete HTML is not cached at the edge.
+    incomplete HTML is not cached at the edge. Also set `event.context.ssrDataError = true` when
+    nothing could be loaded: the page is then answered with a stale copy or 503, like pages whose
+    `useAsyncData` failed on a backend error (`server/plugins/edge-cache.ts`).
+  - SSR API calls time out after 5 seconds (`SSR_API_TIMEOUT_MS` in `httpClient.ts`), so a slow
+    backend produces that stale copy or 503 instead of a hanging page.
+- Edge cache purge: a successful non-GET request to `/admin/**` purges the cached public HTML
+  (`src/lib/edgeCachePurge.ts`). Add admin API paths that never change public pages to
+  `UNRELATED_ADMIN_PATHS` there.
 - Not-found states: call `useNotFoundStatus(data, error)`, render an `<h1>` with a link back, and
   set `robots: 'noindex, follow'`.
 - SEO for public pages (helpers in `src/lib/seo.ts`):

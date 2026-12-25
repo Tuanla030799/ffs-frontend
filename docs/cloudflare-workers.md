@@ -8,7 +8,7 @@ Worker chỉ render HTML và phục vụ static assets.
 | Thành phần         | Cấu hình                                                                                          |
 | ------------------ | ------------------------------------------------------------------------------------------------- |
 | FE                 | Worker `thepocketshoes-frontend`, Custom Domain `thepocketshoes.store`                            |
-| URL test           | `https://thepocketshoes-frontend.thepocketshoes.workers.dev`                                      |
+| URL test           | Preview URL của từng version (`wrangler versions upload`). URL `*.workers.dev` chính đã tắt       |
 | `www`              | DNS `A www 192.0.2.1` (Proxied) + Redirect Rule 301 sang `https://thepocketshoes.store`, giữ path |
 | BE                 | Heroku, FE gọi qua `NUXT_PUBLIC_API_BASE_URL`                                                     |
 | VM `34.126.106.86` | Ngừng dùng. `deploy.yml` chỉ còn chạy tay, giữ lại để có thể quay về VM                           |
@@ -22,7 +22,7 @@ Worker chỉ render HTML và phục vụ static assets.
 | Trang public                               | SSR                             | SSR                                                           |
 | `/admin/**`, `/checkout`, `/order-success` | `ssr: false`                    | `ssr: false` (giữ nguyên)                                     |
 | `/api`, `/files`                           | Nginx proxy sang BE             | Không có proxy: trình duyệt và SSR gọi thẳng URL HTTPS của BE |
-| Cache `swr: 300`                           | Bật (cache trong process Node)  | Tắt, chỉ giữ header `cache-control` (xem mục Cache)           |
+| Cache `swr: 300`                           | Bật (cache trong process Node)  | Tắt, thay bằng Workers Cache và Cache API (xem mục Cache)     |
 
 Phiên bản đã xác minh: Nuxt 4.4.5, nitropack 2.13.4, wrangler 4.x.
 
@@ -30,8 +30,15 @@ File liên quan:
 
 - `wrangler.jsonc`: `main` = `.output/server/index.mjs`, `assets.directory` = `.output/public/`,
   `compatibility_flags: ["nodejs_compat"]`, `compatibility_date: "2026-05-11"`.
+  `cache.enabled` bật Workers Cache và phải đi cùng var `WORKERS_CACHE_ENABLED` (xem mục Cache).
+  `workers_dev: false` tắt URL `*.workers.dev` chính (bản sao công khai của site, không có cache);
+  `preview_urls: true` giữ preview URL của từng version để kiểm thử.
 - `nuxt.config.ts`: `nitro.cloudflare = { deployConfig: false, nodeCompat: true }`. Preset chỉ được
   chọn qua `NITRO_PRESET` trong script `build:cf`, nên `npm run dev`, `npm run build` và Docker không đổi.
+  Riêng bản Cloudflare còn có hai tuỳ chọn để Worker khởi động nhẹ hơn (bundle JS nhỏ hơn khoảng 17%,
+  CPU của lần render đầu giảm 12-17%): `nitro.alias` trỏ `axios` sang bản trình duyệt (chỉ có adapter
+  `fetch`, bỏ adapter `http` của Node) và `experimental.externalVue: false` (gộp Vue vào bundle, bỏ
+  trình biên dịch template, thứ Nuxt vốn không dùng khi chưa bật `vue.runtimeCompiler`).
 
 ## Scripts
 
@@ -51,7 +58,7 @@ secrets vào `NUXT_PUBLIC_*`.
 | Biến                            | Ví dụ production                  | Ghi chú                                                                                                                                                                        |
 | ------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `NUXT_PUBLIC_API_BASE_URL`      | `https://<app>.herokuapp.com/api` | Bắt buộc là URL HTTPS đầy đủ, gồm API root. Service chỉ khai báo `/products`, `/admin/...`.                                                                                    |
-| `NUXT_PUBLIC_API_TIMEOUT`       | `15000`                           | Timeout Axios (ms).                                                                                                                                                            |
+| `NUXT_PUBLIC_API_TIMEOUT`       | `15000`                           | Timeout Axios (ms) trên trình duyệt. Lúc SSR timeout tối đa là 5000 ms (`SSR_API_TIMEOUT_MS` trong `httpClient.ts`), xem mục Cache.                                            |
 | `NUXT_PUBLIC_FILE_BASE_URL`     | để trống hoặc origin kho ảnh      | Origin phục vụ `/files/...`. Để trống thì dùng origin của `NUXT_PUBLIC_API_BASE_URL`. Không thêm `/files` (nếu lỡ thêm, `resolveFileUrl` vẫn không ghép trùng `/files/files`). |
 | `NUXT_PUBLIC_SITE_URL`          | `https://thepocketshoes.store`    | Domain FE cho canonical, `og:url`, `og:image`, `robots.txt`, `sitemap.xml`.                                                                                                    |
 | `NUXT_PUBLIC_GA_MEASUREMENT_ID` | để trống hoặc `G-XXXXXXXXXX`      | Measurement ID của Google Analytics 4. Để trống (mặc định): tắt tracking, không tải `gtag.js`. Xem mục Google Analytics.                                                       |
@@ -85,9 +92,10 @@ NUXT_PUBLIC_GA_MEASUREMENT_ID=
 
 Khi FE và BE khác origin, trình duyệt gửi preflight. BE cần (chỉnh ở repo BE, không thuộc repo này):
 
-- `Access-Control-Allow-Origin`: liệt kê chính xác domain FE: `https://thepocketshoes.store`,
-  `https://thepocketshoes-frontend.thepocketshoes.workers.dev` và các preview URL dạng
-  `https://<version-prefix>-thepocketshoes-frontend.thepocketshoes.workers.dev` nếu dùng để test admin.
+- `Access-Control-Allow-Origin`: liệt kê chính xác domain FE: `https://thepocketshoes.store` và các
+  preview URL dạng `https://<version-prefix>-thepocketshoes-frontend.thepocketshoes.workers.dev` nếu
+  dùng để test admin. URL `https://thepocketshoes-frontend.thepocketshoes.workers.dev` đã tắt nên có
+  thể bỏ khỏi danh sách.
   `www` luôn redirect về apex nên không cần, nhưng thêm cũng không sao. Không dùng `*` cho route admin.
 - `Access-Control-Allow-Methods`: `GET, POST, PUT, PATCH, DELETE, OPTIONS`.
 - `Access-Control-Allow-Headers`: `Authorization, Content-Type, Accept, X-Requested-With`.
@@ -106,34 +114,93 @@ Khi FE và BE khác origin, trình duyệt gửi preflight. BE cần (chỉnh �
 
 ## Cache và SSR
 
-- `swr: 300` của Nitro dùng storage `cache`, trên Workers mặc định là memory của từng isolate: không
-  bền, không chia sẻ giữa isolate/PoP, có thể bị dọn bất cứ lúc nào. Vì vậy bản Cloudflare **tắt
-  `swr`** và chỉ giữ header `cache-control: public, max-age=60, s-maxage=300, stale-while-revalidate=86400`
-  cho `/products/**`, `/blogs/**`, `/collections/**`, `/brands/**`. Bản Docker vẫn bật `swr` như cũ.
-- Không dùng KV làm cache: gói Free giới hạn 1.000 lượt ghi/ngày, mỗi URL (kể cả biến thể query
-  `/products?...`) sẽ ghi lại mỗi 5 phút nên vượt hạn mức nhanh.
-- **Edge cache HTML** (`server/plugins/edge-cache.ts`): trên Workers, HTML SSR của `/`, `/products`,
-  `/products/<slug>`, `/collections[/<slug>]`, `/brands[/<slug>]`, `/blogs[/<slug>]` được lưu vào
-  Cache API (`caches.default`) của từng data center trong **5 phút** để giảm CPU (render SSR đo được
-  P50 ~67 ms, vượt 10 ms của gói Free). Header `x-edge-cache: HIT|MISS` cho biết trạng thái.
-  - Không cache: URL có query (bộ lọc, phân trang), request có `Authorization`, response khác 200,
-    response có `set-cookie`, và trang có lỗi khi lấy dữ liệu SSR (đánh dấu bởi
-    `src/nuxt-plugins/edge-cache-guard.server.ts`), để lỗi BE tạm thời không bị giữ 5 phút.
-  - Không áp dụng cho `/admin/**`, `/checkout`, `/order-success` (client-only).
-  - Cache API không hoạt động trên `*.workers.dev`, chỉ có tác dụng trên `thepocketshoes.store`.
-  - Hệ quả: sửa sản phẩm/bài viết trong admin có thể hiện chậm tối đa 5 phút. Giá và tồn kho ở trang
-    chi tiết vẫn cập nhật vì trang gọi lại API sau khi tải.
-  - Đổi thời gian: `EDGE_CACHE_TTL_SECONDS`. Tắt: xoá plugin hoặc để `CACHEABLE_PATHS` rỗng.
+Một lần render SSR tốn nhiều hơn 10 ms CPU của gói Free, nên mục tiêu là Worker render càng ít càng
+tốt. HTML public được cache ở hai lớp, cả hai do `server/plugins/edge-cache.ts` điều khiển (quy tắc
+nằm ở `server/utils/edgeCacheRules.ts`):
+
+|               | Lớp 1: Workers Cache                                                 | Lớp 2: Cache API (`caches.default`)                                         |
+| ------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Bật ở đâu     | `cache.enabled` + var `WORKERS_CACHE_ENABLED` trong `wrangler.jsonc` | Luôn có trên custom domain (không hoạt động trên `*.workers.dev`)           |
+| Vị trí        | Trước Worker: HIT không gọi Worker, không tốn CPU                    | Trong Worker: HIT vẫn gọi Worker (khoảng 1-2 ms CPU)                        |
+| Phạm vi       | Toàn mạng Cloudflare                                                 | Từng data center                                                            |
+| Thời gian giữ | Trang chủ và `/blogs` 1 giờ, trang khác 24 giờ (TTL dự phòng)        | 5 phút; giữ thêm tới 3 ngày chỉ để trả khi API lỗi                          |
+| Phục vụ       | URL sạch (không có query)                                            | Link quảng cáo (`utm_*`, `fbclid`, `gclid`...); cả URL sạch khi lớp 1 tắt   |
+| Làm mới       | `POST /_cache/purge` xoá toàn bộ; mỗi version Worker có cache riêng  | Tự hết hạn; khoá gắn build ID nên bản deploy mới không dùng HTML của bản cũ |
+| Header debug  | `cf-cache-status: HIT\|MISS\|EXPIRED...`                             | `x-edge-cache: HIT\|MISS\|STALE`                                            |
+
+- **Trang được cache**: `/`, `/products`, `/products/<slug>`, `/collections[/<slug>]`,
+  `/brands[/<slug>]`, `/blogs[/<slug>]`, `/about`, `/faq` (`CACHEABLE_PATHS`). Chỉ cache request
+  GET trả 200, không có query ngoài tham số đo lường, không có header `Authorization`, không có
+  `set-cookie` và không lỗi dữ liệu SSR (`src/nuxt-plugins/edge-cache-guard.server.ts` hoặc trang
+  tự đặt `event.context.skipEdgeCache`). `/admin/**`, `/checkout`, `/order-success`, trang có bộ
+  lọc/phân trang và trang 404 không bao giờ được cache.
+- **Header khi bật Workers Cache**: thiếu `Cache-Control` thì Workers Cache tự giữ response 200
+  trong 2 giờ và 404 trong 3 phút, nên plugin đặt header cho mọi HTML:
+  - trang được cache: `Cache-Control: public, max-age=0` (trình duyệt luôn hỏi lại edge) và
+    `Cloudflare-CDN-Cache-Control: public, max-age=3600, stale-if-error=259200` (trang chủ và
+    `/blogs`, nơi có banner hẹn giờ và bài viết đặt lịch đăng) hoặc `max-age=86400`;
+  - còn lại: `Cache-Control: private, no-cache` và `Cloudflare-CDN-Cache-Control: no-store`.
+
+  Server route phải tự đặt `Cache-Control`; route quên đặt được plugin gán `no-store`.
+
+- **Xoá cache khi admin sửa**: sau mỗi request ghi thành công tới `/admin/**`, trang admin gọi
+  `POST /_cache/purge` (`src/lib/edgeCachePurge.ts`: chờ 4 giây sau request cuối, tối đa một lần mỗi
+  15 giây, thử lại 2 lần rồi báo bằng toast). Đơn hàng, khách hàng, mã giảm giá, tài khoản, upload,
+  sao lưu và log không kích hoạt vì không xuất hiện trong HTML public. Nút **Xoá cache** trên thanh
+  trên cùng của admin gọi cùng endpoint. Endpoint (`server/routes/_cache/purge.post.ts`) không dùng
+  secret: nó kiểm tra access token admin bằng một request đọc tới BE rồi gọi
+  `ctx.cache.purge({ purgeEverything: true })`. Trên build Docker endpoint trả `purged: false`.
+- **Những gì không tự làm mới**: thay đổi không đi qua trang admin (sửa thẳng DB, banner tới giờ
+  hẹn, đơn hàng trừ tồn kho) chờ hết TTL hoặc bấm **Xoá cache**. Link quảng cáo có thể thấy HTML cũ
+  tối đa 5 phút sau khi sửa. Giá và tồn kho ở trang chi tiết vẫn đúng vì `ProductDetailPage.vue`
+  gọi lại API trong `onMounted`: **giữ nguyên** lời gọi đó.
+- **Khi BE lỗi hoặc chậm**:
+  - Lúc SSR, mỗi request API chờ tối đa 5 giây (trình duyệt vẫn dùng `NUXT_PUBLIC_API_TIMEOUT`).
+  - Render lỗi mà lớp 2 còn bản HTML của trang (giữ tới 3 ngày, theo từng data center) thì Worker
+    trả bản đó: `x-edge-cache: STALE`, Workers Cache giữ 60 giây để không render lại cho từng khách.
+  - Không có bản nào và lỗi là do BE (5xx, timeout, mất kết nối): trang trả **503** thay cho 200,
+    `no-store`. Nhờ vậy Workers Cache trả tiếp bản đã hết hạn của nó (`stale-if-error`, chỉ khi bản
+    đó chưa bị xoá bằng purge), không nơi nào lưu trang lỗi và Google không lập chỉ mục nó. Quy tắc
+    503 áp dụng cho cả bản Docker, nơi `swr` của Nitro từng giữ trang lỗi 200 trong 5 phút.
+  - Lỗi 4xx của BE (tham số sai) vẫn là trang 200 không cache như trước; 404 không bao giờ được thay
+    bằng bản cũ (sản phẩm, bài viết đã xoá không hiện lại).
+  - Lỗi từng phần ở trang chủ (`Promise.allSettled`): có bản cũ thì trả bản cũ, không thì trả trang
+    thiếu phần đó (200, không cache); mọi API đều lỗi thì coi như BE hỏng (503).
+  - Trang chi tiết sản phẩm giữ nội dung SSR khi lần gọi lại API sau hydrate thất bại (trừ 404),
+    nên bản cũ không biến thành trang lỗi trên trình duyệt.
+- **Link quảng cáo**: khoá của Workers Cache gồm cả query string nên mỗi `fbclid` là một khoá
+  riêng. Plugin bỏ tham số đo lường (`TRACKING_PARAMS`), render trang từ URL sạch và lưu ở lớp 2 cho
+  mọi link quảng cáo dùng chung. Phải render từ URL sạch vì Nuxt ghi URL lúc render vào payload và
+  client dùng lại nó thay cho query thật trên thanh địa chỉ.
+- **404 sớm**: đường dẫn của bot dò lỗ hổng (`/.env`, `/wp-login.php`, `/actuator/...`) và file
+  không tồn tại (`/meta.json`) nhận `404 Not Found` dạng text, cache 1 giờ, không dựng trang 404 của
+  Nuxt (`isJunkPath`). Trang 404 có giao diện vẫn dành cho đường dẫn giống trang thật.
+- **Chunk `/_nuxt` không tồn tại**: trả 404 `no-store`. Mặc định Cloudflare gắn header `immutable`
+  1 năm của thư mục cho cả 404; hook `nitro:config` trong `nuxt.config.ts` đưa các request này vào
+  Nitro để tránh điều đó. Workflow deploy còn giữ lại chunk của các bản trước (xem GitHub Actions).
+  Cũng hook đó khai báo header cache của `/_nuxt` bằng rule `/:file` (chỉ khớp file nằm trực tiếp
+  trong thư mục) thay cho `/*`: Cloudflare nối header của mọi rule khớp, nên trước đây
+  `/_nuxt/builds/latest.json` nhận cùng lúc `max-age=31536000` và `max-age=1`.
+- **Tắt Workers Cache**: đặt `cache.enabled: false` và `WORKERS_CACHE_ENABLED: "false"` rồi deploy.
+  Khi đó lớp 2 phục vụ cả URL sạch trong 5 phút như trước đây.
+- `swr: 300` của Nitro dùng memory của từng isolate trên Workers (không bền, không chia sẻ) nên bản
+  Cloudflare tắt `swr`; bản Docker vẫn bật. Không dùng KV làm cache: gói Free giới hạn 1.000 lượt
+  ghi/ngày.
 - `/about` và `/faq` render SSR như các trang public khác (nội dung do admin soạn ở BE), không
-  render sẵn lúc build; HTML được cache edge như trên.
+  render sẵn lúc build.
 - SSR không mang dữ liệu cá nhân: token admin chỉ nằm ở `localStorage` và được nạp ở plugin client;
-  Pinia được Nuxt tạo theo từng request. Biến module-level `refreshPromise` chỉ dùng khi có refresh
-  token (client). `useToast` dùng `ref` module-level nhưng chỉ được gọi ở trang client-only (checkout).
-- `ProductDetailPage.vue` gọi `refreshProduct()` trong `onMounted`: đây là cách cập nhật giá/tồn kho
-  sau khi HTML có thể đã được cache (trình duyệt `max-age=60`, Docker `swr` 300s). **Giữ nguyên.**
-- `HomePage.vue` và `ProductListPage.vue` tải dữ liệu trong `onMounted`, nên HTML SSR của `/` và
-  `/products` chỉ có khung trang và metadata, **không** có danh sách sản phẩm. Trang chi tiết sản phẩm,
-  blog, collection lấy dữ liệu bằng `useAsyncData` nên SSR có nội dung. Chưa refactor trong đợt này.
+  Pinia được Nuxt tạo theo từng request.
+
+Kiểm tra sau khi deploy (lần gọi thứ hai phải là `cf-cache-status: HIT`):
+
+```bash
+curl -sI https://thepocketshoes.store/ | grep -i 'cf-cache-status\|cache-control'
+curl -sI 'https://thepocketshoes.store/?utm_source=test' | grep -i 'x-edge-cache\|cf-cache-status'
+curl -sI https://thepocketshoes.store/admin/login | grep -i 'cf-cache-status\|cache-control'
+curl -sI https://thepocketshoes.store/_nuxt/khong-ton-tai.js | grep -i 'cache-control'
+# chỉ được có một giá trị: public, max-age=1, immutable
+curl -sI https://thepocketshoes.store/_nuxt/builds/latest.json | grep -i 'cache-control'
+```
 
 ## Google Analytics
 
@@ -156,8 +223,8 @@ trống ở `cloudflare-preview` và khi chạy local để dữ liệu test kh�
     phẩm, mỗi sản phẩm một lần. `item_id` là id sản phẩm, kèm tên, thương hiệu, danh mục và giá
     (`VND`), nên xem được sản phẩm nào được xem nhiều theo tên thay vì theo URL.
 
-- Giá trị được bake lúc build và ghi đè bằng Worker var lúc chạy như các biến khác. HTML đã cache ở
-  edge giữ ID cũ tối đa 5 phút sau khi đổi.
+- Giá trị được bake lúc build và ghi đè bằng Worker var lúc chạy như các biến khác. Đổi ID cần
+  deploy lại; bản deploy mới có cache riêng nên HTML mang ID cũ không còn được trả.
 - Chưa có banner xin đồng ý cookie (Consent Mode). Cần quyết định trước khi chạy quảng cáo hoặc phục
   vụ khách ở khu vực yêu cầu (EU/EEA).
 
@@ -180,15 +247,18 @@ Rủi ro cần xử lý ở BE:
 
 ## Hạn mức Workers Free (theo tài liệu Cloudflare hiện hành)
 
-| Hạn mức            | Free                                                     | Hiện trạng bản build                                                         |
-| ------------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Request/ngày       | 100.000 (request vào static assets miễn phí, không tính) | Chỉ HTML SSR, `robots.txt`, `sitemap.xml` và URL không khớp asset gọi Worker |
-| CPU/request        | 10 ms                                                    | **Chưa đo trên Cloudflare**                                                  |
-| Memory/isolate     | 128 MB                                                   | Chưa đo                                                                      |
-| Subrequest/request | 50                                                       | SSR mỗi trang gọi 1-2 API                                                    |
-| Kích thước Worker  | 64 MiB (uncompressed)                                    | 2.157 KiB, gzip 463 KiB (`wrangler deploy --dry-run`)                        |
-| Startup time       | 1 s                                                      | Chưa đo                                                                      |
-| Static assets      | 20.000 file/version, 25 MiB/file                         | 96 file                                                                      |
+| Hạn mức            | Free                                                     | Hiện trạng bản build                                                             |
+| ------------------ | -------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Request/ngày       | 100.000 (request vào static assets miễn phí, không tính) | Theo tài liệu Workers Cache, khi bật cache thì request static asset cũng bị tính |
+| CPU/request        | 10 ms                                                    | **Chưa đo trên Cloudflare**                                                      |
+| Memory/isolate     | 128 MB                                                   | Chưa đo                                                                          |
+| Subrequest/request | 50                                                       | SSR mỗi trang gọi 1-2 API                                                        |
+| Kích thước Worker  | 64 MiB (uncompressed)                                    | 2.246 KiB, gzip 499 KiB (`wrangler deploy --dry-run`)                            |
+| Startup time       | 1 s                                                      | Chưa đo                                                                          |
+| Static assets      | 20.000 file/version, 25 MiB/file                         | 96 file                                                                          |
+
+Sau khi bật Workers Cache, theo dõi số request/ngày trong dashboard: mỗi trang tải vài chục file
+`/_nuxt`, nếu chúng bị tính vào hạn mức 100.000 thì cần cân nhắc lại (tắt cache hoặc lên gói Paid).
 
 Tài liệu Cloudflare ghi SSR thường tốn 10-20 ms CPU, tức có thể vượt 10 ms của gói Free. Theo dõi
 CPU time trong Workers Logs (`observability.enabled = true` trong `wrangler.jsonc`) cho `/`, `/products`,
@@ -205,7 +275,10 @@ không tính vào CPU của Worker nhưng có thể chạm timeout 15 giây củ
 - `deploy-cloudflare.yml`: **chỉ chạy tay** (_Actions → Deploy Cloudflare → Run workflow_, chọn nhánh
   `dev`), input `target`:
   - `preview`: `wrangler versions upload` (tạo version + preview URL, không đổi bản đang chạy).
-  - `production`: `wrangler deploy`.
+  - `production`: chạy `scripts/carry-over-assets.mjs` rồi `wrangler deploy`. Script tải về các file
+    `/_nuxt` của những bản build trước (theo `/asset-history.json` của site đang chạy, giữ 30 ngày) và
+    đưa vào bản mới, để tab đang mở với HTML cũ không gặp 404 khi tải chunk. Lần deploy đầu tiên có
+    script chưa có danh sách nên chưa giữ được gì. Lỗi tải chỉ tạo cảnh báo, không chặn deploy.
 
 Cấu hình cần tạo trong GitHub (Settings → Environments), không ghi token vào repo:
 
@@ -233,6 +306,7 @@ API token tối thiểu (Cloudflare → My Profile → API Tokens → Custom tok
      export NUXT_PUBLIC_SITE_URL=https://thepocketshoes.store
      export NUXT_PUBLIC_GA_MEASUREMENT_ID=   # G-XXXXXXXXXX khi đã có Google Analytics; trống = tắt
      npm run build:cf
+     node scripts/carry-over-assets.mjs   # giữ chunk /_nuxt của các bản trước
      npx wrangler deploy \
        --var NUXT_PUBLIC_API_BASE_URL:$NUXT_PUBLIC_API_BASE_URL \
        --var NUXT_PUBLIC_API_TIMEOUT:$NUXT_PUBLIC_API_TIMEOUT \
@@ -245,7 +319,8 @@ API token tối thiểu (Cloudflare → My Profile → API Tokens → Custom tok
      `preview` trước để kiểm tra trên preview URL rồi mới chạy `production`.
 
 3. Kiểm tra `https://thepocketshoes.store`: trang chủ, `/products/<slug>` (xem source có nội dung và
-   metadata), ảnh, `/robots.txt`, `/sitemap.xml`, admin login, upload. Theo dõi Workers Logs.
+   metadata), ảnh, `/robots.txt`, `/sitemap.xml`, admin login, upload. Chạy các lệnh `curl` ở mục
+   Cache, sửa thử một nội dung trong admin rồi xem trang public đổi sau vài giây. Theo dõi Workers Logs.
 
 ## Rollback
 

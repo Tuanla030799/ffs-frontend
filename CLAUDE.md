@@ -29,6 +29,8 @@ changes.
   `src/services/` only holds admin auth and file upload; new domain calls go in a module.
 - **`httpClient` (`src/lib/http/httpClient.ts`).** The request interceptor is registered with
   `synchronous: true` and resolves `baseURL`/`timeout` on every request, not at import time:
+  - During SSR the default timeout is capped at 5 s (`SSR_API_TIMEOUT_MS`); the browser uses
+    `env.apiTimeout`.
   - `src/config/env.ts` reads runtime config, then `process.env`, then the build-time
     `__BUILD_PUBLIC_ENV__` injected by `vite.define` in `nuxt.config.ts`. That last fallback
     keeps Workers from falling back to `/api`, which has no proxy there.
@@ -54,22 +56,51 @@ changes.
 
 ## Architecture: caching layers
 
-Public HTML can be cached in three places; keep them consistent when adding public routes:
+Public HTML can be cached in four places; keep them consistent when adding public routes:
 
-1. `routeRules` in `nuxt.config.ts` send `Cache-Control` headers on public detail routes.
+1. `routeRules` in `nuxt.config.ts` send `Cache-Control` headers on public detail routes. On
+   Workers with Workers Cache enabled, the edge-cache plugin overrides them for every HTML response.
 2. Node builds only: Nitro `swr: 300`. It is off on Workers because Nitro's cache there is
-   per-isolate memory.
-3. Workers only: `server/plugins/edge-cache.ts` stores rendered HTML in `caches.default` for
-   5 minutes.
-   - It only caches GET requests whose path matches `CACHEABLE_PATHS` and has no query string.
-     New public sections must be added there.
+   per-isolate memory. It stores any 200 response, which is one reason a page that failed on a
+   backend error is answered 503 (see the shared rules).
+3. Workers only: Workers Cache (`cache.enabled` in `wrangler.jsonc`) answers before the Worker
+   runs, so a hit costs no CPU.
+   - `server/plugins/edge-cache.ts` opts each HTML response in or out with `Cache-Control` and
+     `Cloudflare-CDN-Cache-Control`: 1 hour for `/` and `/blogs` (scheduled banners and posts),
+     24 hours for other cacheable pages (both with `stale-if-error`), `no-store` for everything
+     else. Without a `Cache-Control` header Workers Cache keeps a 200 for 2 hours, so every server
+     route must set one.
+   - The Worker cannot read `cache.enabled`: the `WORKERS_CACHE_ENABLED` var in `wrangler.jsonc`
+     must be changed together with it.
+   - The admin UI purges it after each successful mutation that affects public pages
+     (`src/lib/edgeCachePurge.ts`, called from the `httpClient` response interceptor) and from the
+     "Xoá cache" button, through `POST /_cache/purge` (`server/routes/_cache/purge.post.ts`), which
+     checks the admin token against the backend. The TTLs are only a fallback.
+   - The cache key includes the query string and the Worker version.
+4. Workers only: the same plugin stores rendered HTML in `caches.default`. A copy counts as fresh
+   for 5 minutes and is kept for 3 days as the stale copy served when the backend fails.
+   - It serves ad links: tracking parameters (`utm_*`, `fbclid`, ...) are dropped and the page is
+     rendered from the clean URL. When Workers Cache is off it also serves clean URLs.
    - The cache key includes the build ID, so a deploy never serves HTML that points at deleted
      chunks.
-   - It skips the response when `event.context.skipEdgeCache` is set.
-     `src/nuxt-plugins/edge-cache-guard.server.ts` sets that automatically when any
-     `useAsyncData` errored. Pages set it themselves on partial failures they swallow (for
-     example with `Promise.allSettled`).
    - It only works on the custom domain, not on `*.workers.dev`.
+
+Rules shared by layers 3 and 4 (`server/utils/edgeCacheRules.ts`):
+
+- Only GET requests whose path matches `CACHEABLE_PATHS` and has no query string other than
+  tracking parameters are cached. New public sections must be added there.
+- A response is skipped when `event.context.skipEdgeCache` is set.
+  `src/nuxt-plugins/edge-cache-guard.server.ts` sets that automatically when any `useAsyncData`
+  errored. Pages set it themselves on partial failures they swallow (for example with
+  `Promise.allSettled`).
+- When a render fails (status 200 with `skipEdgeCache`), the plugin serves the stale copy of
+  layer 4 if there is one (`x-edge-cache: STALE`). Otherwise, if the failure is the backend's
+  (`event.context.ssrDataError`: the guard plugin sets it for 5xx and timeouts, `HomePage.vue` when
+  every call failed), the page is answered 503 `no-store` on every build, so Workers Cache can
+  serve its expired entry and nothing stores the error page. Backend 4xx errors keep the 200 error
+  page, and a 404 is never replaced by a stale copy.
+- The plugin also answers scanner and missing-file paths (`isJunkPath`) with a plain-text 404
+  before Nuxt renders its 404 page; this part runs on Node builds too.
 
 Nothing is prerendered: `/about` and `/faq` render their admin-managed content (BE `site_pages`
 and `faqs`) on each request like other public pages.
