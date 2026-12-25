@@ -67,7 +67,7 @@
   - Errors are `{ success: false, code, message, data: null, errors? }`. Branch on `code`, not
     on `message`; `getErrorMessage` (`src/modules/shared/hooks.ts`) maps codes to Vietnamese
     (`src/modules/shared/errors.ts`). Customer-facing codes (`OUT_OF_STOCK`, `SKU_UNAVAILABLE`,
-    `COUPON_*`) already come with a Vietnamese message.
+    `INVALID_PHONE`, `TOO_MANY_ORDERS`, `COUPON_*`) already come with a Vietnamese message.
   - Missing detail records (product, blog, collection by slug, admin records by id) return 404:
     check with `isNotFoundError` (`src/composables/useNotFoundStatus.ts`). Unique conflicts
     return 409, other request errors 400, missing or expired admin tokens 401.
@@ -78,7 +78,11 @@
     before paging. The backend default is `newest`, so always send `sort`.
   - `POST /coupons/validate` always answers 200: `valid`, the reason in `code`, a Vietnamese
     `message`, the normalized `couponCode`, `discountAmount` and `finalAmount`.
-  - `POST /orders` returns `{ order, items }`; the order number is `order.orderCode`.
+  - `POST /orders` returns `{ order, items }`; the order number is `order.orderCode`. The backend
+    validates the phone number (Vietnamese mobile, stored as ten digits starting with `0`), takes an
+    optional `contactLink` (Facebook link, Zalo number) and refuses bursts of orders from one IP or
+    phone number with 429 `TOO_MANY_ORDERS`. Keep `validatePhone` in `CheckoutPage.vue` in line with
+    the backend rule.
   - Admin auth sets the refresh token in an HttpOnly cookie (`Path=/api/admin/auth`): auth
     requests use `withCredentials`, and the FE keeps the refresh token only in memory.
   - Older products have one SKU with size `DEFAULT` (shown as "no size"); newer ones may have one

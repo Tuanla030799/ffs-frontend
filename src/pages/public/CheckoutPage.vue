@@ -171,6 +171,7 @@
                 label="Họ tên"
                 placeholder="Nguyễn Văn A"
                 autocomplete="name"
+                :maxlength="100"
                 required
                 :aria-invalid="Boolean(errors.fullName) || undefined"
                 @input="clearError('fullName')"
@@ -187,6 +188,7 @@
                 label="Số điện thoại"
                 placeholder="0901234567"
                 autocomplete="tel"
+                :maxlength="20"
                 required
                 :aria-invalid="Boolean(errors.phone) || undefined"
                 @input="clearError('phone')"
@@ -197,20 +199,30 @@
             </div>
           </div>
 
-          <div>
+          <div class="grid gap-4 md:grid-cols-2">
+            <div>
+              <UiInput
+                v-model="form.email"
+                name="email"
+                type="email"
+                label="Email"
+                placeholder="you@example.com"
+                autocomplete="email"
+                :maxlength="254"
+                :aria-invalid="Boolean(errors.email) || undefined"
+                @input="clearError('email')"
+              />
+              <p v-if="errors.email" class="mt-1 text-sm font-semibold text-red-600">
+                {{ errors.email }}
+              </p>
+            </div>
             <UiInput
-              v-model="form.email"
-              name="email"
-              type="email"
-              label="Email"
-              placeholder="you@example.com"
-              autocomplete="email"
-              :aria-invalid="Boolean(errors.email) || undefined"
-              @input="clearError('email')"
+              v-model="form.contact"
+              name="contact"
+              label="Facebook / Zalo"
+              placeholder="Link Facebook hoặc số Zalo"
+              :maxlength="300"
             />
-            <p v-if="errors.email" class="mt-1 text-sm font-semibold text-red-600">
-              {{ errors.email }}
-            </p>
           </div>
 
           <div>
@@ -220,6 +232,7 @@
               label="Địa chỉ giao hàng"
               placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành"
               autocomplete="street-address"
+              :maxlength="500"
               required
               :aria-invalid="Boolean(errors.address) || undefined"
               @input="clearError('address')"
@@ -234,6 +247,7 @@
             name="note"
             label="Ghi chú"
             placeholder="Thời gian nhận hàng, yêu cầu khác..."
+            :maxlength="1000"
           />
         </UiForm>
       </section>
@@ -387,6 +401,7 @@ const form = reactive({
   fullName: '',
   phone: '',
   email: '',
+  contact: '',
   address: '',
   note: '',
 })
@@ -498,11 +513,18 @@ function resolveItemImage(product: Product | null, variant: ProductVariant | nul
   return resolveFileUrl(image?.url || image?.imageUrl || '')
 }
 
+// Cùng quy tắc với backend (trả INVALID_PHONE): đúng đầu số di động Việt Nam và không phải số gõ bừa
+// kiểu 0900000000.
 function validatePhone(value: string) {
-  const normalized = value.replace(/[\s.-]/g, '')
-  return /^(0|\+84|84)(3|5|7|8|9)\d{8}$/.test(normalized)
+  let digits = value.replace(/[\s.()-]/g, '')
+  if (digits.startsWith('+84')) digits = `0${digits.slice(3)}`
+  else if (digits.startsWith('84') && digits.length === 11) digits = `0${digits.slice(2)}`
+
+  const valid =
+    /^0(3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])\d{7}$/.test(digits) && !/(\d)\1{6}$/.test(digits)
+  return valid
     ? ''
-    : 'Số điện thoại Việt Nam không hợp lệ.'
+    : 'Số điện thoại không hợp lệ. Vui lòng nhập số di động Việt Nam, ví dụ 0901234567.'
 }
 
 function validateEmail(value: string) {
@@ -681,6 +703,7 @@ async function submitOrder() {
       customerName: form.fullName.trim(),
       customerPhone: form.phone.trim(),
       customerEmail: form.email.trim() || undefined,
+      contactLink: form.contact.trim() || undefined,
       shippingAddress: form.address.trim(),
       note: form.note.trim() || undefined,
       couponCode: coupon.value?.code || undefined,

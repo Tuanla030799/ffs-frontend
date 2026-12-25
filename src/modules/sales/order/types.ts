@@ -7,6 +7,8 @@ export interface CreateOrderPayload {
   customerName: string
   customerPhone: string
   customerEmail?: string
+  // Link Facebook, số Zalo... khách tự điền, không bắt buộc.
+  contactLink?: string
   shippingAddress: string
   note?: string
   couponCode?: string
@@ -36,6 +38,7 @@ export interface Order {
   customerName: string
   customerPhone?: string
   customerEmail?: string
+  contactLink?: string | null
   shippingAddress?: string
   note?: string
   status: string

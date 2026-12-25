@@ -44,6 +44,11 @@
               <OrderInfoRow label="Tên khách" :value="detail.order.customerName" />
               <OrderInfoRow label="Số điện thoại" :value="detail.order.customerPhone" />
               <OrderInfoRow label="Email" :value="detail.order.customerEmail" />
+              <OrderInfoRow
+                label="Facebook / Zalo"
+                :value="detail.order.contactLink || ''"
+                :href="contactHref(detail.order.contactLink)"
+              />
               <OrderInfoRow label="Mã khách hàng" :value="detail.order.customerId || ''" />
             </div>
           </OrderSectionCard>
@@ -369,6 +374,15 @@ const columns = [
   { key: 'createdAt', label: 'Ngày tạo', cellAlign: 'center', width: '180px' },
   { key: 'actions', label: 'Thao tác', cellAlign: 'center', width: '120px' },
 ] as const
+
+// Khách tự gõ nên chỉ tạo link khi chắc chắn là địa chỉ web (http/https), còn lại hiển thị chữ thường.
+function contactHref(value?: string | null) {
+  const text = value?.trim() || ''
+  if (/^https?:\/\/\S+$/i.test(text)) return text
+  if (/^(www\.|m\.)?(facebook\.com|fb\.com|m\.me|zalo\.me)\/\S+$/i.test(text))
+    return `https://${text}`
+  return undefined
+}
 
 function orderCode(order: Order) {
   return order.orderCode || order.id
