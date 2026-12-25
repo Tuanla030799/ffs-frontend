@@ -33,30 +33,21 @@ export const orderApi = {
     return normalizeOrderDetail(res.data.data)
   },
   async updateStatus(id: string, payload: { status: string; note?: string }) {
-    const res = await httpClient.patch<ApiEnvelope<Order>>(
-      `/admin/orders/${id}/status`,
-      payload,
-    )
+    const res = await httpClient.patch<ApiEnvelope<Order>>(`/admin/orders/${id}/status`, payload)
     return res.data
   },
   async updatePayment(
     id: string,
     payload: { paymentMethod: string; paymentStatus: string; paidAt?: string | null },
   ) {
-    const res = await httpClient.patch<ApiEnvelope<Order>>(
-      `/admin/orders/${id}/payment`,
-      payload,
-    )
+    const res = await httpClient.patch<ApiEnvelope<Order>>(`/admin/orders/${id}/payment`, payload)
     return res.data
   },
   async updateShipping(
     id: string,
     payload: { shippingMethod: string; shippingStatus: string; trackingCode?: string },
   ) {
-    const res = await httpClient.patch<ApiEnvelope<Order>>(
-      `/admin/orders/${id}/shipping`,
-      payload,
-    )
+    const res = await httpClient.patch<ApiEnvelope<Order>>(`/admin/orders/${id}/shipping`, payload)
     return res.data
   },
   async history(id: string) {

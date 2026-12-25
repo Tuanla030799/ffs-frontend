@@ -4,10 +4,7 @@ import type { ApiEnvelope } from '@/types/http'
 import type { Coupon, CouponPayload, CouponValidatePayload, CouponValidation } from './types'
 export const couponApi = {
   async validate(payload: CouponValidatePayload) {
-    const res = await httpClient.post<ApiEnvelope<CouponValidation>>(
-      '/coupons/validate',
-      payload,
-    )
+    const res = await httpClient.post<ApiEnvelope<CouponValidation>>('/coupons/validate', payload)
     return res.data.data
   },
   async adminList(params?: ListQuery) {
