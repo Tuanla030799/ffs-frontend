@@ -27,7 +27,7 @@
 
     <div :class="layout === 'featured' ? 'flex flex-col justify-center p-5 md:p-10' : 'p-5 md:p-6'">
       <p class="text-sm font-semibold text-black/50">
-        {{ formatLocalDateTime(blog.publishedAt || blog.createdAt) }}
+        {{ formatVietnamDateTime(blog.publishedAt || blog.createdAt) }}
       </p>
       <h2
         :class="
@@ -60,7 +60,7 @@
 <script setup lang="ts">
 import StorefrontCard from '@/components/storefront/StorefrontCard.vue'
 import StorefrontImage from '@/components/storefront/StorefrontImage.vue'
-import { formatLocalDateTime } from '@/lib/dateTime'
+import { formatVietnamDateTime } from '@/lib/dateTime'
 import type { Blog } from '@/modules/content/blog/types'
 
 withDefaults(

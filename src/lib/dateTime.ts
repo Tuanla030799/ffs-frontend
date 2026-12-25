@@ -54,3 +54,29 @@ export function formatLocalDateTime(value: DateTimeInput): string {
     pad(date.getSeconds()),
   ].join('')
 }
+
+// Việt Nam không đổi giờ mùa nên cộng thẳng 7 giờ rồi đọc theo UTC.
+const VIETNAM_UTC_OFFSET_MS = 7 * 60 * 60 * 1000
+
+// Ngày giờ theo giờ Việt Nam, dùng cho trang public. Không được phụ thuộc múi giờ của máy như
+// formatLocalDateTime: HTML render trên server (Worker chạy giờ UTC) phải ra đúng chuỗi mà trình
+// duyệt render lại lúc hydrate, nếu không giờ hiển thị bị nhảy và Vue báo lệch hydrate.
+export function formatVietnamDateTime(value: DateTimeInput): string {
+  const date = toDate(value)
+  if (!date) return '-'
+
+  const shifted = new Date(date.getTime() + VIETNAM_UTC_OFFSET_MS)
+  return [
+    pad(shifted.getUTCDate()),
+    '/',
+    pad(shifted.getUTCMonth() + 1),
+    '/',
+    shifted.getUTCFullYear(),
+    ' ',
+    pad(shifted.getUTCHours()),
+    ':',
+    pad(shifted.getUTCMinutes()),
+    ':',
+    pad(shifted.getUTCSeconds()),
+  ].join('')
+}

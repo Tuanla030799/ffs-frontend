@@ -20,7 +20,7 @@
       />
       <div class="p-5 md:p-12">
         <p class="text-sm text-black/50">
-          {{ formatLocalDateTime(blog.publishedAt || blog.createdAt) }}
+          {{ formatVietnamDateTime(blog.publishedAt || blog.createdAt) }}
         </p>
         <h1 class="mt-4 text-3xl leading-tight font-black md:text-5xl">{{ blog.title }}</h1>
         <p class="mt-5 text-lg leading-8 text-black/65">{{ blog.excerpt }}</p>
@@ -65,7 +65,7 @@ import { UiButton, UiSkeleton } from '@/components/ui'
 import { blogApi } from '@/modules/content/blog/api'
 import { resolveFileUrl } from '@/lib/fileUrl'
 import { normalizeRichTextInput } from '@/lib/richText'
-import { formatLocalDateTime } from '@/lib/dateTime'
+import { formatVietnamDateTime } from '@/lib/dateTime'
 import { isNotFoundError, useNotFoundStatus } from '@/composables/useNotFoundStatus'
 import { getErrorMessage } from '@/modules/shared/hooks'
 import {
