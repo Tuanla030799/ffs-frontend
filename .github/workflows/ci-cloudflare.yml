@@ -6,7 +6,6 @@ on:
   push:
     branches:
       - dev
-      - dev_deploy_cloudflare
 
 permissions:
   contents: read

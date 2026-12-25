@@ -168,6 +168,5 @@ npm run preview:cf  # chạy trên runtime workerd local, đọc biến từ .de
 HTML của trang public được cache tại edge 5 phút (chỉ trên custom domain), khoá cache gắn với
 build ID nên mỗi lần deploy sẽ không trả lại HTML của bản cũ.
 
-Phát hành: merge `dev` vào `dev_deploy_cloudflare`, sau đó deploy thủ công (local bằng Wrangler hoặc
-workflow `Deploy Cloudflare`). Chi tiết env, CORS, cache, hạn mức và các
+Phát hành: deploy thủ công từ nhánh `dev` (local bằng Wrangler hoặc workflow `Deploy Cloudflare`). Chi tiết env, CORS, cache, hạn mức và các
 bước gắn domain: [docs/cloudflare-workers.md](docs/cloudflare-workers.md).

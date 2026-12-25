@@ -12,7 +12,7 @@ Worker chỉ render HTML và phục vụ static assets.
 | `www`              | DNS `A www 192.0.2.1` (Proxied) + Redirect Rule 301 sang `https://thepocketshoes.store`, giữ path |
 | BE                 | Heroku, FE gọi qua `NUXT_PUBLIC_API_BASE_URL`                                                     |
 | VM `34.126.106.86` | Ngừng dùng. `deploy.yml` chỉ còn chạy tay, giữ lại để có thể quay về VM                           |
-| Nhánh              | `dev`: phát triển. `dev_deploy_cloudflare`: nhánh release, deploy Cloudflare từ nhánh này         |
+| Nhánh              | `dev`: phát triển và cũng là nhánh deploy Cloudflare (không còn nhánh release riêng)              |
 
 ## Kiến trúc
 
@@ -196,11 +196,11 @@ không tính vào CPU của Worker nhưng có thể chạm timeout 15 giây củ
 ## GitHub Actions
 
 - `ci.yml`: lint, typecheck, build Node và Docker trên PR và push `dev`.
-- `ci-cloudflare.yml`: `npm run build:cf` và `wrangler deploy --dry-run` trên PR và push `dev`,
-  `dev_deploy_cloudflare`. Không cần credentials.
+- `ci-cloudflare.yml`: `npm run build:cf` và `wrangler deploy --dry-run` trên PR và push `dev`.
+  Không cần credentials.
 - `deploy.yml`: deploy VM, **chỉ chạy tay** (đã bỏ trigger tự động sau khi ngừng dùng VM).
 - `deploy-cloudflare.yml`: **chỉ chạy tay** (_Actions → Deploy Cloudflare → Run workflow_, chọn nhánh
-  `dev_deploy_cloudflare`), input `target`:
+  `dev`), input `target`:
   - `preview`: `wrangler versions upload` (tạo version + preview URL, không đổi bản đang chạy).
   - `production`: `wrangler deploy`.
 
@@ -219,12 +219,11 @@ API token tối thiểu (Cloudflare → My Profile → API Tokens → Custom tok
 ## Quy trình phát hành
 
 1. Phát triển trên `dev` (PR vào `dev`, CI kiểm tra cả build Node lẫn build Cloudflare).
-2. Phát hành: merge `dev` vào `dev_deploy_cloudflare` rồi push.
-3. Deploy, chọn một cách:
+2. Deploy từ `dev`, chọn một cách:
    - Máy local (đã `npx wrangler login`):
 
      ```bash
-     git checkout dev_deploy_cloudflare && git pull && npm ci
+     git checkout dev && git pull && npm ci
      export NUXT_PUBLIC_API_BASE_URL=https://<app>.herokuapp.com/api
      export NUXT_PUBLIC_API_TIMEOUT=15000
      export NUXT_PUBLIC_FILE_BASE_URL=
@@ -239,10 +238,10 @@ API token tối thiểu (Cloudflare → My Profile → API Tokens → Custom tok
        --var NUXT_PUBLIC_GA_MEASUREMENT_ID:$NUXT_PUBLIC_GA_MEASUREMENT_ID
      ```
 
-   - GitHub Actions: _Deploy Cloudflare → Run workflow_, nhánh `dev_deploy_cloudflare`. Có thể chạy
+   - GitHub Actions: _Deploy Cloudflare → Run workflow_, nhánh `dev`. Có thể chạy
      `preview` trước để kiểm tra trên preview URL rồi mới chạy `production`.
 
-4. Kiểm tra `https://thepocketshoes.store`: trang chủ, `/products/<slug>` (xem source có nội dung và
+3. Kiểm tra `https://thepocketshoes.store`: trang chủ, `/products/<slug>` (xem source có nội dung và
    metadata), ảnh, `/robots.txt`, `/sitemap.xml`, admin login, upload. Theo dõi Workers Logs.
 
 ## Rollback
