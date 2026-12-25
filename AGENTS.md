@@ -11,8 +11,7 @@
   made. Example: each size can have its own price and stock (one SKU per size); the product page
   shows a size picker only when the selected color has real sizes, otherwise (size `DEFAULT`)
   only the size guide. Product lists default to name A-Z so a brand's products stay together.
-- Ask before changing product behavior, copy direction, licensing (for example TinyMCE
-  `license_key`), dependencies or lockfiles. Do not upgrade or add packages unless asked.
+- Ask before changing product behavior, copy direction, licensing, dependencies or lockfiles. Do not upgrade or add packages unless asked.
 - `package-lock.json` is the source of truth (CI and Docker run `npm ci`). `yarn.lock` also
   exists and may have local changes from the user: do not touch or stage it.
 - `.env` usually points `NUXT_PUBLIC_API_BASE_URL` at the production backend. While testing,
@@ -28,8 +27,10 @@
 ## Stack and workspace boundaries
 
 - Nuxt 4 with SSR, Vue 3.5 Composition API (`<script setup lang="ts">`), TypeScript, Pinia,
-  Tailwind CSS v4 (`@tailwindcss/vite`), Axios, DOMPurify, TinyMCE 7 (admin editor) and
-  Swiper 12. Node 22.
+  Tailwind CSS v4 (`@tailwindcss/vite`), Axios, DOMPurify, Tiptap 3 (admin editor,
+  `src/components/common/TextEditor/`), Reka UI (behind `UiCombobox`/`UiTooltip`,
+  imported by file path and kept out of `components/ui/index.ts` so the storefront does not load it), SortableJS,
+  lucide icons (admin only) and Swiper 12. Node 22.
 - Two deploy targets; keep both working:
   - Cloudflare Workers (production): `npm run build:cf`, `wrangler.jsonc`,
     `server/plugins/edge-cache.ts`. There is no `/api` proxy, so the API base must be a full
@@ -93,7 +94,10 @@ Nuxt `srcDir` is `src/` and several Nuxt directories are renamed (`dir` in `nuxt
 - `src/nuxt-pages/`: file-based routes. Thin wrappers that set `definePageMeta` (layout, name,
   middleware) and default SEO, then render a component from `src/pages/`.
 - `src/pages/public/`, `src/pages/admin/`, `src/pages/system/`: the real page components.
-  Admin CRUD pages share `src/pages/admin/CrudShell.vue`.
+  Admin CRUD pages share `src/pages/admin/CrudShell.vue`; row buttons use
+  `src/components/admin/RowActions.vue`. Lists with a manual order use `UiTable sortable` with
+  `useRowOrdering` (`src/lib/ordering.ts`) and `PUT /admin/<resource>/{id}/position`; do not send
+  `sortOrder` in create or update payloads.
 - `src/nuxt-layouts/` (`public`, `admin`, `default`), `src/nuxt-middleware/` (`admin`,
   `guest-admin`), `src/nuxt-plugins/`.
 - `src/components/ui/`: `Ui*` design-system primitives, exported from `index.ts`.
@@ -149,6 +153,12 @@ Nuxt `srcDir` is `src/` and several Nuxt directories are renamed (`dir` in `nuxt
 - Images: use `StorefrontImage` (fallback image, file URL resolution, recovery when an image
   fails before hydration). Always set `alt`. Use `loading="eager"` and `fetchpriority="high"`
   only for the LCP image.
+- The storefront and admin share `Ui*`. Admin-only looks must not change storefront defaults: scope
+  CSS under `html[data-area='admin']`, or use the density provided by the admin layout
+  (`src/components/ui/density.ts`).
+- The allowlist exists in three places that must stay in sync: the editor output, `sanitizeHtml.ts`
+  and `HtmlSanitizerService` in the backend. Styles for new editor markup are in
+  `src/assets/rich-text-content.css`.
 - Overlays: use `UiModal`/`UiDrawer`, which get Esc to close, focus trap, scroll lock and focus
   return from `useDialog`. Any `<Teleport to="body">` must sit inside `<ClientOnly>` (Nuxt
   cannot hydrate it). Custom dialogs should also use `useDialog`.
