@@ -93,6 +93,7 @@ export async function buildImageBackup(
       {
         type: 'images',
         source: 'browser',
+        ...(list.month ? { month: list.month } : {}),
         part,
         lastPart: last,
         imagesInThisFile: partImages,

@@ -30,6 +30,17 @@
                 <p class="mt-1 text-[var(--ui-text-muted)]">{{ item.description }}</p>
               </div>
             </div>
+            <UiSelect
+              v-if="item.type === 'IMAGES' && imageMonths.length"
+              v-model="imageScope"
+              label="Phạm vi tải"
+              :disabled="preparing !== null"
+            >
+              <option value="">Toàn bộ ảnh</option>
+              <option v-for="month in imageMonths" :key="month.month" :value="month.month">
+                {{ monthOptionLabel(month) }}
+              </option>
+            </UiSelect>
             <div
               v-if="item.type === 'IMAGES' && imageJob"
               class="space-y-2 text-sm text-[var(--ui-text-muted)]"
@@ -80,6 +91,10 @@
             lưu đường dẫn ảnh, không chứa ảnh.
           </li>
           <li>
+            Ảnh có thể tải theo từng tháng: bản của một tháng chỉ gồm ảnh tải lên trong tháng đó.
+            Ảnh của tháng cũ không đổi, nên sau một lần tải toàn bộ chỉ cần tải thêm tháng mới.
+          </li>
+          <li>
             Tải lần lượt từng file. Ảnh được lấy thẳng từ Cloudflare và đóng gói ngay trong trình
             duyệt, nên file ảnh chỉ xuất hiện ở mục tải xuống sau khi đã lấy xong toàn bộ ảnh.
           </li>
@@ -102,7 +117,7 @@
 <script setup lang="ts">
 import { Database, Images } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { UiAlert, UiButton, UiCard, UiSkeleton } from '@/components/ui'
+import { UiAlert, UiButton, UiCard, UiSelect, UiSkeleton } from '@/components/ui'
 import { isNotFoundError } from '@/composables/useNotFoundStatus'
 import { useToast } from '@/composables/useToast'
 import { formatCount } from '@/modules/analytics/helpers'
@@ -112,7 +127,12 @@ import {
   DirectDownloadUnavailableError,
   type ImageBackupProgress,
 } from '@/modules/backup/imageArchive'
-import type { BackupImageList, BackupSummary, BackupType } from '@/modules/backup/types'
+import type {
+  BackupImageList,
+  BackupImageMonth,
+  BackupSummary,
+  BackupType,
+} from '@/modules/backup/types'
 import { getErrorMessage } from '@/modules/shared/hooks'
 import { ApiError } from '@/types/http'
 
@@ -124,6 +144,22 @@ const preparing = ref<BackupType | null>(null)
 // Có giá trị khi trang đang tự lấy ảnh từ Cloudflare và đóng ZIP.
 const imageJob = ref<ImageBackupProgress | null>(null)
 let imageAbort: AbortController | null = null
+// Tháng (yyyy-MM) được chọn để chỉ tải ảnh của tháng đó; rỗng là toàn bộ ảnh.
+const imageScope = ref('')
+
+const imageMonths = computed(() => summary.value?.imageMonths ?? [])
+const selectedMonth = computed(() =>
+  imageMonths.value.find((month) => month.month === imageScope.value),
+)
+
+// 2026-12 -> 12/2026
+function monthLabel(month: string) {
+  return `${month.slice(5)}/${month.slice(0, 4)}`
+}
+
+function monthOptionLabel(month: BackupImageMonth) {
+  return `Tháng ${monthLabel(month.month)} (${formatCount(month.images)} ảnh, ${formatMegabytes(month.imageBytes)})`
+}
 
 const imagePercent = computed(() => {
   const job = imageJob.value
@@ -158,8 +194,10 @@ const items = computed(() => {
           : 'Chưa có ảnh nào'
         : '',
       description:
-        'Toàn bộ ảnh đã tải lên, giữ nguyên tên và thư mục. Có thể mất vài phút, không đóng trang này khi đang tải.',
-      action: 'Tải ảnh',
+        'Ảnh đã tải lên, giữ nguyên tên và thư mục. Tải toàn bộ, hoặc chỉ ảnh của một tháng khi các tháng trước đã có bản sao. Có thể mất vài phút, không đóng trang này khi đang tải.',
+      action: selectedMonth.value
+        ? `Tải ảnh tháng ${monthLabel(selectedMonth.value.month)}`
+        : 'Tải ảnh',
     },
   ]
 })
@@ -168,6 +206,8 @@ async function loadSummary() {
   loading.value = true
   try {
     summary.value = await backupApi.summary()
+    // Tháng đang chọn có thể không còn ảnh sau khi tải lại số liệu.
+    if (!selectedMonth.value) imageScope.value = ''
     errorMessage.value = ''
   } catch (error) {
     // 404 = bản backend đang chạy chưa có chức năng sao lưu.
@@ -189,11 +229,11 @@ function download(type: BackupType) {
 }
 
 // Backend tự tạo file ZIP và trình duyệt tải thẳng file đó.
-async function downloadFromServer(type: BackupType) {
+async function downloadFromServer(type: BackupType, month?: string) {
   preparing.value = type
   try {
     const link = document.createElement('a')
-    link.href = await backupApi.downloadUrl(type)
+    link.href = await backupApi.downloadUrl(type, month)
     document.body.append(link)
     link.click()
     link.remove()
@@ -228,17 +268,22 @@ function backupTimestamp() {
 // cách tải qua backend.
 async function downloadImages() {
   preparing.value = 'IMAGES'
+  // Giữ lại lựa chọn lúc bấm nút: lượt tải dài, không để việc đổi ô chọn giữa chừng làm lệch tên file.
+  const month = selectedMonth.value?.month
   let list: BackupImageList
   try {
-    list = await backupApi.imageList()
+    list = await backupApi.imageList(month)
   } catch (error) {
-    if (isNotFoundError(error)) return downloadFromServer('IMAGES')
+    if (isNotFoundError(error)) return downloadFromServer('IMAGES', month)
     toast.push(getErrorMessage(error), 'error', 'Chưa tải được bản sao lưu')
     preparing.value = null
     return
   }
   if (!list.files.length) {
-    toast.push('Chưa có ảnh nào để sao lưu.', 'info')
+    toast.push(
+      month ? `Tháng ${monthLabel(month)} không có ảnh nào.` : 'Chưa có ảnh nào để sao lưu.',
+      'info',
+    )
     preparing.value = null
     return
   }
@@ -256,7 +301,8 @@ async function downloadImages() {
       },
       onPart: (blob, part, last) => {
         const suffix = last && part === 1 ? '' : `-phan-${part}`
-        saveBlob(blob, `thepocketshoes-images-${stamp}${suffix}.zip`)
+        const scope = month ? `thang-${month}-` : ''
+        saveBlob(blob, `thepocketshoes-images-${scope}${stamp}${suffix}.zip`)
       },
     })
     const skipped = result.missing.length + result.failed.length
@@ -266,7 +312,7 @@ async function downloadImages() {
         ? `Đã lưu ${formatCount(result.images)} ảnh${files}. ${formatCount(skipped)} ảnh không lấy được, xem ANH-BI-THIEU.txt trong file zip.`
         : `Đã lưu ${formatCount(result.images)} ảnh${files} (${formatMegabytes(result.bytes)}).`,
       skipped ? 'warning' : 'success',
-      'Đã tạo bản sao lưu ảnh',
+      month ? `Đã tạo bản sao lưu ảnh tháng ${monthLabel(month)}` : 'Đã tạo bản sao lưu ảnh',
     )
   } catch (error) {
     if (error instanceof DirectDownloadUnavailableError) {
@@ -289,7 +335,7 @@ async function downloadImages() {
       'warning',
       'Không tải thẳng được từ Cloudflare',
     )
-    await downloadFromServer('IMAGES')
+    await downloadFromServer('IMAGES', month)
   }
 }
 
