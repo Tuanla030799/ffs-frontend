@@ -122,7 +122,7 @@ nằm ở `server/utils/edgeCacheRules.ts`):
 | ------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | Bật ở đâu     | `cache.enabled` + var `WORKERS_CACHE_ENABLED` trong `wrangler.jsonc` | Luôn có trên custom domain (không hoạt động trên `*.workers.dev`)           |
 | Vị trí        | Trước Worker: HIT không gọi Worker, không tốn CPU                    | Trong Worker: HIT vẫn gọi Worker (khoảng 1-2 ms CPU)                        |
-| Phạm vi       | Toàn mạng Cloudflare                                                 | Từng data center                                                            |
+| Phạm vi       | Từng data center (đã thấy HKG và SIN giữ bản riêng)                  | Từng data center                                                            |
 | Thời gian giữ | Trang chủ và `/blogs` 1 giờ, trang khác 24 giờ (TTL dự phòng)        | 5 phút; giữ thêm tới 3 ngày chỉ để trả khi API lỗi                          |
 | Phục vụ       | URL sạch (không có query)                                            | Link quảng cáo (`utm_*`, `fbclid`, `gclid`...); cả URL sạch khi lớp 1 tắt   |
 | Làm mới       | `POST /_cache/purge` xoá toàn bộ; mỗi version Worker có cache riêng  | Tự hết hạn; khoá gắn build ID nên bản deploy mới không dùng HTML của bản cũ |
