@@ -5,6 +5,8 @@ const apiBaseUrl = process.env.NUXT_PUBLIC_API_BASE_URL || '/api'
 const apiTimeout = process.env.NUXT_PUBLIC_API_TIMEOUT || '15000'
 const fileBaseUrl = process.env.NUXT_PUBLIC_FILE_BASE_URL || ''
 const siteUrl = process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000'
+// Google Analytics 4 (dạng G-XXXXXXXXXX). Để trống: tắt tracking, không tải gtag.js.
+const gaMeasurementId = (process.env.NUXT_PUBLIC_GA_MEASUREMENT_ID || '').trim()
 const publicSiteUrl = siteUrl.includes('localhost')
   ? siteUrl.replace(/\/+$/, '')
   : siteUrl.replace(/^http:\/\//, 'https://').replace(/\/+$/, '')
@@ -46,6 +48,7 @@ export default defineNuxtConfig({
       apiTimeout,
       fileBaseUrl,
       siteUrl,
+      gaMeasurementId,
     },
   },
   app: {
@@ -104,7 +107,12 @@ export default defineNuxtConfig({
     plugins: [tailwindcss()],
     // Giá trị build-time cho src/config/env.ts khi không đọc được runtime config.
     define: {
-      __BUILD_PUBLIC_ENV__: JSON.stringify({ apiBaseUrl, apiTimeout, fileBaseUrl }),
+      __BUILD_PUBLIC_ENV__: JSON.stringify({
+        apiBaseUrl,
+        apiTimeout,
+        fileBaseUrl,
+        gaMeasurementId,
+      }),
     },
   },
   typescript: {

@@ -48,12 +48,13 @@ Phát triển hằng ngày vẫn dùng `npm run dev`.
 Tất cả đều là giá trị **public** (được gửi xuống trình duyệt qua runtime config). Không đưa
 secrets vào `NUXT_PUBLIC_*`.
 
-| Biến                        | Ví dụ production                  | Ghi chú                                                                                                                                                                        |
-| --------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `NUXT_PUBLIC_API_BASE_URL`  | `https://<app>.herokuapp.com/api` | Bắt buộc là URL HTTPS đầy đủ, gồm API root. Service chỉ khai báo `/products`, `/admin/...`.                                                                                    |
-| `NUXT_PUBLIC_API_TIMEOUT`   | `15000`                           | Timeout Axios (ms).                                                                                                                                                            |
-| `NUXT_PUBLIC_FILE_BASE_URL` | để trống hoặc origin kho ảnh      | Origin phục vụ `/files/...`. Để trống thì dùng origin của `NUXT_PUBLIC_API_BASE_URL`. Không thêm `/files` (nếu lỡ thêm, `resolveFileUrl` vẫn không ghép trùng `/files/files`). |
-| `NUXT_PUBLIC_SITE_URL`      | `https://thepocketshoes.store`    | Domain FE cho canonical, `og:url`, `og:image`, `robots.txt`, `sitemap.xml`.                                                                                                    |
+| Biến                            | Ví dụ production                  | Ghi chú                                                                                                                                                                        |
+| ------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `NUXT_PUBLIC_API_BASE_URL`      | `https://<app>.herokuapp.com/api` | Bắt buộc là URL HTTPS đầy đủ, gồm API root. Service chỉ khai báo `/products`, `/admin/...`.                                                                                    |
+| `NUXT_PUBLIC_API_TIMEOUT`       | `15000`                           | Timeout Axios (ms).                                                                                                                                                            |
+| `NUXT_PUBLIC_FILE_BASE_URL`     | để trống hoặc origin kho ảnh      | Origin phục vụ `/files/...`. Để trống thì dùng origin của `NUXT_PUBLIC_API_BASE_URL`. Không thêm `/files` (nếu lỡ thêm, `resolveFileUrl` vẫn không ghép trùng `/files/files`). |
+| `NUXT_PUBLIC_SITE_URL`          | `https://thepocketshoes.store`    | Domain FE cho canonical, `og:url`, `og:image`, `robots.txt`, `sitemap.xml`.                                                                                                    |
+| `NUXT_PUBLIC_GA_MEASUREMENT_ID` | để trống hoặc `G-XXXXXXXXXX`      | Measurement ID của Google Analytics 4. Để trống (mặc định): tắt tracking, không tải `gtag.js`. Xem mục Google Analytics.                                                       |
 
 Cách giá trị đến Worker:
 
@@ -77,6 +78,7 @@ NUXT_PUBLIC_API_BASE_URL=https://<app>.herokuapp.com/api
 NUXT_PUBLIC_API_TIMEOUT=15000
 NUXT_PUBLIC_FILE_BASE_URL=
 NUXT_PUBLIC_SITE_URL=https://thepocketshoes.store
+NUXT_PUBLIC_GA_MEASUREMENT_ID=
 ```
 
 ## Yêu cầu CORS ở BE
@@ -130,6 +132,32 @@ Khi FE và BE khác origin, trình duyệt gửi preflight. BE cần (chỉnh �
   `/products` chỉ có khung trang và metadata, **không** có danh sách sản phẩm. Trang chi tiết sản phẩm,
   blog, collection lấy dữ liệu bằng `useAsyncData` nên SSR có nội dung. Chưa refactor trong đợt này.
 
+## Google Analytics
+
+Tracking GA4 (gtag.js) **tắt mặc định**. Chỉ bật khi `NUXT_PUBLIC_GA_MEASUREMENT_ID` có giá trị
+dạng `G-XXXXXXXXXX` (GitHub Environment `cloudflare-production`, hoặc `.env` trên Docker). Nên để
+trống ở `cloudflare-preview` và khi chạy local để dữ liệu test không lẫn vào báo cáo.
+
+- Chỉ chạy trên trình duyệt (`src/nuxt-plugins/analytics.client.ts`): HTML SSR và cache edge không
+  đổi, Worker không tốn thêm CPU. `gtag.js` được tải sau khi app sẵn sàng.
+- Không tải script và không gửi gì ở `/admin/**` (cờ `ga-disable-<ID>` của gtag được bật khi vào
+  admin).
+- `page_view` do FE tự gửi cho lần tải đầu và mỗi lần đổi route (`send_page_view: false`). Trong GA
+  (Admin → Data streams → Enhanced measurement → Page views → Advanced) cần **bỏ chọn "Page changes
+  based on browser history events"**, nếu không mỗi lần đổi trang bị đếm hai lần.
+- Shop chỉ cần thống kê lượt truy cập nên FE chỉ gửi hai loại sự kiện (không gửi sự kiện giỏ hàng,
+  thanh toán hay đặt hàng):
+  - `page_view`: mọi trang public. Báo cáo Reports → Engagement → Pages and screens cho biết sản
+    phẩm, bài blog nào được xem nhiều nhất.
+  - `view_item` (`src/composables/useAnalytics.ts`): trang chi tiết sản phẩm, sau khi có dữ liệu sản
+    phẩm, mỗi sản phẩm một lần. `item_id` là id sản phẩm, kèm tên, thương hiệu, danh mục và giá
+    (`VND`), nên xem được sản phẩm nào được xem nhiều theo tên thay vì theo URL.
+
+- Giá trị được bake lúc build và ghi đè bằng Worker var lúc chạy như các biến khác. HTML đã cache ở
+  edge giữ ID cũ tối đa 5 phút sau khi đổi.
+- Chưa có banner xin đồng ý cookie (Consent Mode). Cần quyết định trước khi chạy quảng cáo hoặc phục
+  vụ khách ở khu vực yêu cầu (EU/EEA).
+
 ## Ảnh và đường dẫn file
 
 `resolveFileUrl`:
@@ -178,10 +206,10 @@ không tính vào CPU của Worker nhưng có thể chạm timeout 15 giây củ
 
 Cấu hình cần tạo trong GitHub (Settings → Environments), không ghi token vào repo:
 
-| Environment             | Secrets                                         | Variables                                                                                                  |
-| ----------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `cloudflare-preview`    | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | `NUXT_PUBLIC_API_BASE_URL`, `NUXT_PUBLIC_API_TIMEOUT`, `NUXT_PUBLIC_FILE_BASE_URL`, `NUXT_PUBLIC_SITE_URL` |
-| `cloudflare-production` | như trên (nên bật Required reviewers)           | như trên                                                                                                   |
+| Environment             | Secrets                                         | Variables                                                                                                                                              |
+| ----------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cloudflare-preview`    | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | `NUXT_PUBLIC_API_BASE_URL`, `NUXT_PUBLIC_API_TIMEOUT`, `NUXT_PUBLIC_FILE_BASE_URL`, `NUXT_PUBLIC_SITE_URL`, `NUXT_PUBLIC_GA_MEASUREMENT_ID` (tuỳ chọn) |
+| `cloudflare-production` | như trên (nên bật Required reviewers)           | như trên                                                                                                                                               |
 
 API token tối thiểu (Cloudflare → My Profile → API Tokens → Custom token):
 
@@ -201,12 +229,14 @@ API token tối thiểu (Cloudflare → My Profile → API Tokens → Custom tok
      export NUXT_PUBLIC_API_TIMEOUT=15000
      export NUXT_PUBLIC_FILE_BASE_URL=
      export NUXT_PUBLIC_SITE_URL=https://thepocketshoes.store
+     export NUXT_PUBLIC_GA_MEASUREMENT_ID=   # G-XXXXXXXXXX khi đã có Google Analytics; trống = tắt
      npm run build:cf
      npx wrangler deploy \
        --var NUXT_PUBLIC_API_BASE_URL:$NUXT_PUBLIC_API_BASE_URL \
        --var NUXT_PUBLIC_API_TIMEOUT:$NUXT_PUBLIC_API_TIMEOUT \
        --var NUXT_PUBLIC_FILE_BASE_URL:$NUXT_PUBLIC_FILE_BASE_URL \
-       --var NUXT_PUBLIC_SITE_URL:$NUXT_PUBLIC_SITE_URL
+       --var NUXT_PUBLIC_SITE_URL:$NUXT_PUBLIC_SITE_URL \
+       --var NUXT_PUBLIC_GA_MEASUREMENT_ID:$NUXT_PUBLIC_GA_MEASUREMENT_ID
      ```
 
    - GitHub Actions: _Deploy Cloudflare → Run workflow_, nhánh `dev_deploy_cloudflare`. Có thể chạy

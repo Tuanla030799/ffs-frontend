@@ -310,6 +310,7 @@ import SafeHtmlContent from '@/components/common/SafeHtmlContent.vue'
 import ProductPurchaseShippingInfo from '@/components/storefront/ProductPurchaseShippingInfo.vue'
 import StorefrontImage from '@/components/storefront/StorefrontImage.vue'
 import { UiButton, UiModal, UiSkeleton, UiTabs, UiTag } from '@/components/ui'
+import { trackViewItem } from '@/composables/useAnalytics'
 import { addToCart, getCartItemQuantity } from '@/composables/useCart'
 import { useToast } from '@/composables/useToast'
 import { resolveFileUrl } from '@/lib/fileUrl'
@@ -582,6 +583,22 @@ watch(
 onMounted(() => {
   if (hydratedFromServer) void refreshProduct()
 })
+
+// GA4 view_item: chỉ chạy trên trình duyệt, mỗi sản phẩm một lần (refreshProduct sau khi hydrate
+// trả về cùng sản phẩm nên không gửi lại).
+if (import.meta.client) {
+  let viewedProductKey = ''
+  watch(
+    product,
+    (current) => {
+      const key = current?.id || current?.slug || ''
+      if (!current || !key || key === viewedProductKey) return
+      viewedProductKey = key
+      trackViewItem(current)
+    },
+    { immediate: true },
+  )
+}
 
 const canonicalUrl = computed(() => `${siteUrl}/products/${encodeURIComponent(slug.value)}`)
 // Phần lớn sản phẩm chưa có shortDescription: lấy đoạn đầu của mô tả, nếu trống thì tự ghép từ

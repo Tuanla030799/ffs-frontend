@@ -4,6 +4,7 @@ type PublicRuntimeEnv = {
   apiBaseUrl?: string
   apiTimeout?: string | number
   fileBaseUrl?: string
+  gaMeasurementId?: string
 }
 
 // Giá trị NUXT_PUBLIC_* lúc build (nuxt.config.ts → vite.define). Dùng khi SSR không đọc được
@@ -43,5 +44,9 @@ export const env = {
   },
   get fileBaseUrl() {
     return readString('fileBaseUrl', 'NUXT_PUBLIC_FILE_BASE_URL')
+  },
+  // Google Analytics 4 Measurement ID (G-XXXXXXXXXX). Chuỗi rỗng nghĩa là tắt tracking.
+  get gaMeasurementId() {
+    return readString('gaMeasurementId', 'NUXT_PUBLIC_GA_MEASUREMENT_ID')
   },
 }
