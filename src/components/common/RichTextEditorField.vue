@@ -1,5 +1,5 @@
 <template>
-  <UiCard :class="wrapperClass" padding="none">
+  <UiCard :class="wrapperClass" padding="none" overflow="clip">
     <template v-if="heading" #header>
       <div class="min-w-0">
         <h3 class="text-base font-black text-[var(--ui-text)]">{{ heading }}</h3>

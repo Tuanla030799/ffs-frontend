@@ -31,6 +31,7 @@ const props = withDefaults(
     shadow?: boolean
     padding?: 'none' | 'sm' | 'md' | 'lg'
     bodyClass?: string
+    overflow?: 'hidden' | 'clip'
   }>(),
   {
     title: '',
@@ -39,6 +40,7 @@ const props = withDefaults(
     shadow: true,
     padding: 'md',
     bodyClass: '',
+    overflow: 'hidden',
   },
 )
 
@@ -48,7 +50,10 @@ const hasHeader = computed(() =>
 )
 const wrapperClass = computed(() =>
   cn(
-    'overflow-hidden bg-[var(--color-white)]',
+    // `clip` vẫn cắt nội dung theo góc bo nhưng không tạo vùng cuộn riêng, nên phần tử `position: sticky`
+    // bên trong (thanh công cụ của trình soạn thảo) ghim được theo vùng cuộn của trang.
+    props.overflow === 'clip' ? 'overflow-clip' : 'overflow-hidden',
+    'bg-[var(--color-white)]',
     props.bordered && 'border border-[var(--ui-border)]',
     props.shadow && 'shadow-[var(--ui-shadow)]',
     'rounded-[16px]',

@@ -129,9 +129,11 @@ const panelClasses = computed(() => {
 })
 
 // Nội dung dài cuộn bên trong modal thay vì bị cắt mất; -m-1/p-1 chừa chỗ cho focus ring.
+// --rte-toolbar-top bù đúng phần p-1 đó để thanh công cụ của trình soạn thảo ghim sát mép trên,
+// không hở khe lộ chữ (biến này chỉ trình soạn thảo đọc).
 const bodyClasses = computed(() =>
   props.fullscreen
     ? 'flex min-h-0 flex-1 flex-col'
-    : '-m-1 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1',
+    : '-m-1 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1 [--rte-toolbar-top:-0.25rem]',
 )
 </script>

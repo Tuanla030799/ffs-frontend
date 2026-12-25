@@ -137,6 +137,10 @@ body.admin-scroll-lock {
 .admin-layout-main {
   scrollbar-gutter: stable;
   -webkit-overflow-scrolling: touch;
+  /* Phần tử `position: sticky` ghim theo mép trong của padding, nên thanh công cụ của trình soạn
+     thảo phải lùi lên đúng bằng padding trên (sm:p-6) để nằm sát thanh tiêu đề. Nếu không, nội dung
+     bài viết lộ ra ở khe hở phía trên thanh công cụ. Đổi padding của vùng này thì đổi cả ở đây. */
+  --rte-toolbar-top: -1.5rem;
 }
 
 button,
