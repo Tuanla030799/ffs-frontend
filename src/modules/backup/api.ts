@@ -1,28 +1,28 @@
-import { env } from '@/config/env'
 import { httpClient } from '@/lib/http/httpClient'
+import { unwrapList } from '@/modules/shared/types'
 import type { ApiEnvelope } from '@/types/http'
-import type { BackupImageList, BackupSummary, BackupType } from './types'
+import type { BackupDriveRunRecord, BackupDriveStatus, BackupSummary } from './types'
 
 export const backupApi = {
   async summary() {
     const res = await httpClient.get<ApiEnvelope<BackupSummary>>('/admin/backups')
     return res.data.data
   },
-  // `month` (yyyy-MM): chỉ lấy ảnh của tháng đó; bỏ trống là toàn bộ ảnh.
-  async imageList(month?: string) {
-    const res = await httpClient.get<ApiEnvelope<BackupImageList>>('/admin/backups/images', {
-      params: month ? { month } : undefined,
-    })
+  async driveStatus() {
+    const res = await httpClient.get<ApiEnvelope<BackupDriveStatus>>('/admin/backups/drive')
     return res.data.data
   },
-  // Vé dùng một lần, hết hạn sau khoảng một phút. Trình duyệt tải thẳng file bằng vé này nên
-  // file vài trăm MB không phải nằm trong bộ nhớ của trang (tải qua axios thì có).
-  async downloadUrl(type: BackupType, month?: string) {
-    const res = await httpClient.post<ApiEnvelope<{ ticket: string }>>('/admin/backups/tickets', {
-      type,
-      ...(month ? { month } : {}),
+  // Lịch sử các lượt sao lưu lên Google Drive, mới nhất trước.
+  async driveRuns(page: number, limit: number) {
+    const res = await httpClient.get<ApiEnvelope<unknown>>('/admin/backups/drive/runs', {
+      params: { page, limit },
     })
-    const base = env.apiBaseUrl.replace(/\/+$/, '')
-    return `${base}/backups/download?ticket=${encodeURIComponent(res.data.data.ticket)}`
+    return unwrapList<BackupDriveRunRecord>(res.data.data, page, limit)
+  },
+  // Bắt đầu một lượt sao lưu lên Google Drive. Trả về ngay, lượt sao lưu chạy nền ở backend: theo dõi
+  // bằng driveStatus().
+  async runDrive() {
+    const res = await httpClient.post<ApiEnvelope<BackupDriveStatus>>('/admin/backups/drive/run')
+    return res.data.data
   },
 }

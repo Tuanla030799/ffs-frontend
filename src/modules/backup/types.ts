@@ -1,24 +1,47 @@
-export type BackupType = 'DATABASE' | 'IMAGES'
-
-// Danh sách ảnh để trình duyệt tự tải thẳng từ địa chỉ ảnh công khai. `path` là tên trong file ZIP
-// (dưới thư mục files/), `guide` là nội dung file hướng dẫn khôi phục.
-export interface BackupImageFile {
-  path: string
-  url: string
-  sizeBytes?: number | null
-}
-export interface BackupImageList {
-  guide: string
-  // Có giá trị (yyyy-MM) khi danh sách chỉ gồm ảnh của một tháng.
-  month?: string | null
-  files: BackupImageFile[]
+export interface BackupDriveFile {
+  name: string
+  sizeBytes: number
 }
 
-// Một tháng có ảnh (yyyy-MM, tính theo thư mục ngày tải lên) và lượng ảnh của tháng đó.
-export interface BackupImageMonth {
-  month: string
-  images: number
-  imageBytes: number
+// Một lượt sao lưu lên Google Drive: tự động theo lịch (SCHEDULED) hoặc do admin bấm nút (MANUAL).
+export interface BackupDriveRun {
+  trigger: 'SCHEDULED' | 'MANUAL'
+  startedAt: string | null
+  finishedAt: string | null
+  ok: boolean
+  message: string
+  files: BackupDriveFile[]
+}
+
+export interface BackupDriveStatus {
+  // false khi backend chưa được cấp quyền vào Google Drive.
+  configured: boolean
+  running: boolean
+  // Có sau lượt sao lưu đầu tiên.
+  folderUrl: string | null
+  // Ngày gần nhất (yyyy-MM-dd, giờ Việt Nam) đã có bản sao database trên Drive.
+  lastDatabaseDay: string | null
+  // Database tự sao lưu sau mỗi `databaseIntervalDays` ngày (7 = mỗi tuần) kể từ bản gần nhất, từ giờ
+  // `databaseHour`, và giữ `databaseRetention` bản gần nhất.
+  databaseHour: number
+  databaseIntervalDays: number
+  databaseRetention: number
+  lastRun: BackupDriveRun | null
+}
+
+// Một dòng lịch sử: mỗi lượt sao lưu lên Google Drive để lại một bản ghi.
+export interface BackupDriveRunRecord {
+  id: string
+  trigger: 'SCHEDULED' | 'MANUAL'
+  status: 'RUNNING' | 'SUCCESS' | 'FAILED'
+  // Tài khoản quản trị đã bấm nút; null với lượt tự động.
+  requestedBy: string | null
+  startedAt: string
+  // Hai trường dưới là null khi lượt còn đang chạy.
+  finishedAt: string | null
+  message: string | null
+  files: BackupDriveFile[]
+  totalBytes: number
 }
 
 export interface BackupSummary {
@@ -26,8 +49,6 @@ export interface BackupSummary {
   documents: number
   images: number
   imageBytes: number
-  // Đang có một lượt tải bản sao lưu chạy ở backend (mỗi lúc chỉ cho một lượt).
-  running: boolean
-  // Các tháng có ảnh, mới nhất trước. Bản backend cũ chưa trả trường này.
-  imageMonths?: BackupImageMonth[]
+  // Sao lưu tự động lên Google Drive. Bản backend cũ chưa trả trường này.
+  drive?: BackupDriveStatus
 }

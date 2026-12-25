@@ -104,10 +104,8 @@ Khi FE và BE khác origin, trình duyệt gửi preflight. BE cần (chỉnh �
 - Không cần `Access-Control-Allow-Credentials`: FE gửi token qua header `Authorization`,
   không dùng cookie (`withCredentials` không bật).
 - `Vary: Origin` nếu BE trả origin động.
-- Ảnh hiển thị qua `<img>` nên không cần CORS. Riêng trang _Sao lưu dữ liệu_ trong admin đọc ảnh bằng
-  `fetch` thẳng từ địa chỉ ảnh công khai (bucket R2) để đóng ZIP trong trình duyệt, nên bucket cần
-  CORS policy cho phép `GET`, `HEAD` từ origin của trang quản trị (Cloudflare → R2 → bucket →
-  Settings → CORS Policy). Thiếu policy này trang tự chuyển sang tải qua backend, chậm hơn nhiều.
+- Ảnh hiển thị qua `<img>` nên không cần CORS. Trang _Sao lưu dữ liệu_ trong admin không còn tải ảnh
+  về máy (backend tự sao lưu lên Google Drive), nên bucket R2 không cần CORS policy cho trang quản trị.
 - Log stream (`/api/admin/logs/stream`, SSE qua `fetch`): trên Heroku, router cắt kết nối nếu không có
   dữ liệu trong 55 giây, nên BE cần gửi heartbeat định kỳ.
 - Upload: giới hạn kích thước body cấu hình ở BE (Nginx cũ đặt `client_max_body_size 20m`).

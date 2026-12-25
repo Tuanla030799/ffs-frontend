@@ -10,7 +10,7 @@ definePageMeta({
   name: 'admin-backups',
   middleware: 'admin',
   title: 'Sao lưu dữ liệu',
-  description: 'Tải bản sao database và ảnh về máy.',
+  description: 'Tự động sao lưu database và ảnh lên Google Drive.',
 })
 useSeoMeta({ robots: 'noindex, nofollow' })
 </script>
