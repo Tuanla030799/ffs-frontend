@@ -72,6 +72,11 @@ jobs:
       - name: Build Nuxt (cloudflare_module)
         run: npm run build:cf
 
+      # Tab đang mở (HTML của bản trước) vẫn tải được chunk cũ sau khi deploy.
+      - name: Carry over assets of previous builds
+        if: inputs.target == 'production'
+        run: node scripts/carry-over-assets.mjs "$NUXT_PUBLIC_SITE_URL"
+
       - name: Upload preview version
         if: inputs.target == 'preview'
         env:
