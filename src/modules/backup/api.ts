@@ -1,11 +1,15 @@
 import { env } from '@/config/env'
 import { httpClient } from '@/lib/http/httpClient'
 import type { ApiEnvelope } from '@/types/http'
-import type { BackupSummary, BackupType } from './types'
+import type { BackupImageList, BackupSummary, BackupType } from './types'
 
 export const backupApi = {
   async summary() {
     const res = await httpClient.get<ApiEnvelope<BackupSummary>>('/admin/backups')
+    return res.data.data
+  },
+  async imageList() {
+    const res = await httpClient.get<ApiEnvelope<BackupImageList>>('/admin/backups/images')
     return res.data.data
   },
   // Vé dùng một lần, hết hạn sau khoảng một phút. Trình duyệt tải thẳng file bằng vé này nên

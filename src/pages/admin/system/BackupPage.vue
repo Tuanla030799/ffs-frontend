@@ -30,13 +30,43 @@
                 <p class="mt-1 text-[var(--ui-text-muted)]">{{ item.description }}</p>
               </div>
             </div>
-            <div class="mt-auto">
+            <div
+              v-if="item.type === 'IMAGES' && imageJob"
+              class="space-y-2 text-sm text-[var(--ui-text-muted)]"
+            >
+              <div
+                class="h-2 overflow-hidden rounded-full bg-[var(--ui-border)]"
+                role="progressbar"
+                aria-label="Tiến độ tải ảnh"
+                aria-valuemin="0"
+                :aria-valuemax="imageJob.total"
+                :aria-valuenow="imageJob.done"
+              >
+                <div
+                  class="h-full rounded-full bg-[var(--ui-primary)] transition-[width] duration-200"
+                  :style="{ width: `${imagePercent}%` }"
+                />
+              </div>
+              <p aria-live="polite">
+                Đã lấy {{ formatCount(imageJob.done) }} / {{ formatCount(imageJob.total) }} ảnh ({{
+                  formatMegabytes(imageJob.bytes)
+                }}). Giữ trang này mở cho tới khi xong.
+              </p>
+            </div>
+            <div class="mt-auto flex flex-wrap gap-2">
               <UiButton
                 :loading="preparing === item.type"
                 :disabled="!summary || preparing !== null"
                 @click="download(item.type)"
               >
                 {{ item.action }}
+              </UiButton>
+              <UiButton
+                v-if="item.type === 'IMAGES' && imageJob"
+                variant="outline"
+                @click="cancelImages"
+              >
+                Huỷ
               </UiButton>
             </div>
           </div>
@@ -50,8 +80,8 @@
             lưu đường dẫn ảnh, không chứa ảnh.
           </li>
           <li>
-            Tải lần lượt từng file: mỗi lúc chỉ chạy được một lượt sao lưu. Trình duyệt không hiện
-            phần trăm vì dung lượng chưa biết trước.
+            Tải lần lượt từng file. Ảnh được lấy thẳng từ Cloudflare và đóng gói ngay trong trình
+            duyệt, nên file ảnh chỉ xuất hiện ở mục tải xuống sau khi đã lấy xong toàn bộ ảnh.
           </li>
           <li>
             Bản sao đầy đủ luôn có file
@@ -71,13 +101,18 @@
 
 <script setup lang="ts">
 import { Database, Images } from 'lucide-vue-next'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { UiAlert, UiButton, UiCard, UiSkeleton } from '@/components/ui'
 import { isNotFoundError } from '@/composables/useNotFoundStatus'
 import { useToast } from '@/composables/useToast'
 import { formatCount } from '@/modules/analytics/helpers'
 import { backupApi } from '@/modules/backup/api'
-import type { BackupSummary, BackupType } from '@/modules/backup/types'
+import {
+  buildImageBackup,
+  DirectDownloadUnavailableError,
+  type ImageBackupProgress,
+} from '@/modules/backup/imageArchive'
+import type { BackupImageList, BackupSummary, BackupType } from '@/modules/backup/types'
 import { getErrorMessage } from '@/modules/shared/hooks'
 import { ApiError } from '@/types/http'
 
@@ -86,6 +121,14 @@ const summary = ref<BackupSummary | null>(null)
 const loading = ref(false)
 const errorMessage = ref('')
 const preparing = ref<BackupType | null>(null)
+// Có giá trị khi trang đang tự lấy ảnh từ Cloudflare và đóng ZIP.
+const imageJob = ref<ImageBackupProgress | null>(null)
+let imageAbort: AbortController | null = null
+
+const imagePercent = computed(() => {
+  const job = imageJob.value
+  return job?.total ? Math.round((job.done / job.total) * 100) : 0
+})
 
 function formatMegabytes(bytes: number) {
   return `${formatCount(Math.max(1, bytes / 1024 / 1024))} MB`
@@ -115,7 +158,7 @@ const items = computed(() => {
           : 'Chưa có ảnh nào'
         : '',
       description:
-        'Toàn bộ ảnh đã tải lên, giữ nguyên tên và thư mục. Có thể mất vài phút, không tắt trình duyệt khi đang tải.',
+        'Toàn bộ ảnh đã tải lên, giữ nguyên tên và thư mục. Có thể mất vài phút, không đóng trang này khi đang tải.',
       action: 'Tải ảnh',
     },
   ]
@@ -141,7 +184,12 @@ async function loadSummary() {
   }
 }
 
-async function download(type: BackupType) {
+function download(type: BackupType) {
+  return type === 'IMAGES' ? downloadImages() : downloadFromServer(type)
+}
+
+// Backend tự tạo file ZIP và trình duyệt tải thẳng file đó.
+async function downloadFromServer(type: BackupType) {
   preparing.value = type
   try {
     const link = document.createElement('a')
@@ -157,5 +205,105 @@ async function download(type: BackupType) {
   }
 }
 
+function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  document.body.append(link)
+  link.click()
+  link.remove()
+  // Trình duyệt cần URL còn sống cho tới khi bắt đầu ghi file.
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+function backupTimestamp() {
+  const now = new Date()
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`
+}
+
+// Ảnh: trang tự lấy thẳng từ Cloudflare (nhanh hơn nhiều so với đi vòng qua backend). Khi trình duyệt
+// không đọc được ảnh (bucket chưa cấu hình CORS) hoặc backend chưa có API danh sách ảnh thì quay về
+// cách tải qua backend.
+async function downloadImages() {
+  preparing.value = 'IMAGES'
+  let list: BackupImageList
+  try {
+    list = await backupApi.imageList()
+  } catch (error) {
+    if (isNotFoundError(error)) return downloadFromServer('IMAGES')
+    toast.push(getErrorMessage(error), 'error', 'Chưa tải được bản sao lưu')
+    preparing.value = null
+    return
+  }
+  if (!list.files.length) {
+    toast.push('Chưa có ảnh nào để sao lưu.', 'info')
+    preparing.value = null
+    return
+  }
+
+  const stamp = backupTimestamp()
+  imageAbort = new AbortController()
+  imageJob.value = { total: list.files.length, done: 0, bytes: 0 }
+  window.addEventListener('beforeunload', warnBeforeLeaving)
+  let useServer = false
+  try {
+    const result = await buildImageBackup(list, {
+      signal: imageAbort.signal,
+      onProgress: (progress) => {
+        imageJob.value = progress
+      },
+      onPart: (blob, part, last) => {
+        const suffix = last && part === 1 ? '' : `-phan-${part}`
+        saveBlob(blob, `thepocketshoes-images-${stamp}${suffix}.zip`)
+      },
+    })
+    const skipped = result.missing.length + result.failed.length
+    const files = result.parts > 1 ? ` trong ${result.parts} file` : ''
+    toast.push(
+      skipped
+        ? `Đã lưu ${formatCount(result.images)} ảnh${files}. ${formatCount(skipped)} ảnh không lấy được, xem ANH-BI-THIEU.txt trong file zip.`
+        : `Đã lưu ${formatCount(result.images)} ảnh${files} (${formatMegabytes(result.bytes)}).`,
+      skipped ? 'warning' : 'success',
+      'Đã tạo bản sao lưu ảnh',
+    )
+  } catch (error) {
+    if (error instanceof DirectDownloadUnavailableError) {
+      useServer = true
+    } else if (imageAbort?.signal.aborted) {
+      toast.push('Đã huỷ, chưa có file nào được lưu.', 'info', 'Đã huỷ tải ảnh')
+    } else {
+      toast.push(getErrorMessage(error), 'error', 'Chưa tải được bản sao lưu')
+    }
+  } finally {
+    window.removeEventListener('beforeunload', warnBeforeLeaving)
+    imageJob.value = null
+    imageAbort = null
+    preparing.value = null
+  }
+
+  if (useServer) {
+    toast.push(
+      'Kho ảnh chưa cho phép trang này đọc trực tiếp (thiếu cấu hình CORS), nên chuyển sang tải qua backend, sẽ chậm hơn.',
+      'warning',
+      'Không tải thẳng được từ Cloudflare',
+    )
+    await downloadFromServer('IMAGES')
+  }
+}
+
+function cancelImages() {
+  imageAbort?.abort()
+}
+
+function warnBeforeLeaving(event: BeforeUnloadEvent) {
+  event.preventDefault()
+}
+
 onMounted(loadSummary)
+onBeforeUnmount(() => {
+  imageAbort?.abort()
+  window.removeEventListener('beforeunload', warnBeforeLeaving)
+})
 </script>
