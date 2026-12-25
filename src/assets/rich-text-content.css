@@ -1,0 +1,264 @@
+/*
+ * Hiển thị nội dung do editor mới (Tiptap) tạo ra, bên trong `SafeHtmlContent`.
+ *
+ * File này CHỈ thêm quy tắc cho markup mà editor mới sinh ra (figure có `data-align`, chú thích
+ * ảnh, bảng có <colgroup>, video YouTube, Special Container, ngắt trang, h5/h6, dòng trống).
+ * Kiểu của p, tiêu đề, danh sách, link, ảnh, blockquote và bảng của nội dung cũ (TinyMCE) nằm
+ * trong `SafeHtmlContent.vue` và không bị đổi ở đây.
+ *
+ * Bộ chọn bắt đầu bằng `div.safe-html-content` để thắng các quy tắc scoped của `SafeHtmlContent`
+ * (ví dụ `img { margin: 1rem 0 }`) mà không phụ thuộc thứ tự nạp CSS.
+ *
+ * `sanitizeHtml` bỏ `max-width` trên ảnh và `min-width` trên bảng/cột, nên giới hạn độ rộng phải
+ * đặt ở đây.
+ */
+
+/* --- Dòng trống ------------------------------------------------------------------------------ */
+
+/* Dòng trống gõ trong editor là một <p> rỗng: không có chữ thì nó co lại thành 0. (TinyMCE lưu
+   dòng trống là <p>&nbsp;</p> nên nội dung cũ không khớp quy tắc này.) Editor có thể để lại một
+   đoạn rỗng ở cuối nội dung, đó không phải dòng trống. */
+div.safe-html-content p:empty::before {
+  content: '\00a0';
+}
+
+div.safe-html-content > p:empty:last-child::before {
+  content: none;
+}
+
+/* --- Tiêu đề cấp 5, 6 (nội dung cũ chỉ có h1-h4) --------------------------------------------- */
+
+div.safe-html-content h5,
+div.safe-html-content h6 {
+  margin: 1.5em 0 0.6em;
+  font-weight: 900;
+  line-height: 1.2;
+  color: #020617;
+}
+
+div.safe-html-content h5 {
+  font-size: 0.9375rem;
+}
+
+div.safe-html-content h6 {
+  font-size: 0.875rem;
+}
+
+/* --- Ảnh: <figure data-align> ---------------------------------------------------------------- */
+
+/* Vị trí của ảnh lấy từ data-align. Figure rộng bằng ảnh để chú thích nằm ngay dưới ảnh; độ rộng
+   tối thiểu giữ cho chú thích của ảnh nhỏ (hoặc ảnh lỗi) vẫn đọc được. Khoảng cách trên/dưới lấy
+   từ biến --image-vspace mà editor lưu trên figure. */
+div.safe-html-content figure[data-align] {
+  width: fit-content;
+  min-width: min(100%, 12rem);
+  max-width: 100%;
+  margin-block: var(--image-vspace, 1rem);
+}
+
+/* Khoảng cách dọc do figure giữ; ảnh không thêm margin riêng. `object-fit: cover`: chiều cao chọn
+   riêng trong editor sẽ cắt ảnh thay vì kéo méo. */
+div.safe-html-content figure[data-align] img {
+  margin: 0;
+  object-fit: cover;
+}
+
+div.safe-html-content figure[data-align='center'],
+div.safe-html-content figure[data-align='center'] img {
+  margin-inline: auto;
+}
+
+div.safe-html-content figure[data-align='right'],
+div.safe-html-content figure[data-align='right'] img {
+  margin-left: auto;
+}
+
+/* Ảnh có link: cả ảnh là vùng bấm. */
+div.safe-html-content figure[data-align] > a {
+  display: block;
+}
+
+div.safe-html-content figure[data-align] figcaption {
+  /* Lấy độ rộng của ảnh thay vì nới rộng figure. */
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  margin-top: 0.5rem;
+  padding: 0 0.5rem;
+  color: var(--ui-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+@media (width >= 40rem) {
+  /* Ảnh có chữ chạy bên cạnh; trên điện thoại ảnh đứng riêng một dòng vì cả hai đều quá hẹp.
+     60% là giới hạn của editor (IMAGE_WRAP_MAX_SHARE). */
+  div.safe-html-content figure[data-align^='wrap-'] {
+    max-width: 60%;
+  }
+
+  div.safe-html-content figure[data-align='wrap-left'] {
+    float: left;
+    margin: 0.25rem 1.5rem 0.75rem 0;
+  }
+
+  div.safe-html-content figure[data-align='wrap-right'] {
+    float: right;
+    margin: 0.25rem 0 0.75rem 1.5rem;
+  }
+
+  /* Danh sách và trích dẫn giữ nguyên khối bên cạnh ảnh; khối rộng bắt đầu bên dưới ảnh. */
+  div.safe-html-content figure[data-align^='wrap-'] ~ :is(ul, ol, blockquote) {
+    display: flow-root;
+  }
+
+  div.safe-html-content figure[data-align^='wrap-'] ~ :is(table, div, hr, figure) {
+    clear: both;
+  }
+
+  /* Khối chứa ảnh dạng này phải cao tối thiểu bằng ảnh. */
+  div.safe-html-content:has(> figure[data-align^='wrap-'])::after {
+    display: block;
+    clear: both;
+    content: '';
+  }
+
+  div.safe-html-content :is(div, blockquote):has(> figure[data-align^='wrap-']) {
+    display: flow-root;
+  }
+
+  /* Khoảng cách ngang (--image-hspace): tính từ mép cột, hoặc từ phần chữ chạy cạnh ảnh. Trên
+     điện thoại không áp dụng vì ảnh cần hết bề ngang. */
+  div.safe-html-content figure[data-align='left'][style*='--image-hspace'] {
+    max-width: calc(100% - var(--image-hspace));
+    margin-left: var(--image-hspace);
+  }
+
+  div.safe-html-content figure[data-align='right'][style*='--image-hspace'] {
+    max-width: calc(100% - var(--image-hspace));
+    margin-right: var(--image-hspace);
+  }
+
+  div.safe-html-content figure[data-align='wrap-left'][style*='--image-hspace'] {
+    margin-right: var(--image-hspace);
+  }
+
+  div.safe-html-content figure[data-align='wrap-right'][style*='--image-hspace'] {
+    margin-left: var(--image-hspace);
+  }
+}
+
+/* Khoảng cách dọc nhập trong editor áp dụng cho mọi kiểu căn, kể cả ảnh có chữ chạy bên cạnh. */
+div.safe-html-content figure[data-align][style*='--image-vspace'] {
+  margin-block: var(--image-vspace);
+}
+
+/* --- Bảng của editor mới --------------------------------------------------------------------- */
+
+/* Bảng của editor mới luôn có <colgroup> (bảng của nội dung cũ thì không): cột giữ đúng độ rộng
+   đã kéo trong editor (<col style="width">), cột không đặt độ rộng chia đều phần còn lại. */
+div.safe-html-content table:has(> colgroup) {
+  table-layout: fixed;
+}
+
+div.safe-html-content table:has(> colgroup) :is(th, td) {
+  overflow-wrap: anywhere;
+}
+
+/* Editor bọc chữ trong ô bằng <p>: nội dung nhiều dòng trong một ô không dính vào nhau. */
+div.safe-html-content table:has(> colgroup) :is(th, td) > * + * {
+  margin-top: 0.5rem;
+}
+
+div.safe-html-content table[data-borderless='true'] :is(th, td) {
+  border-width: 0;
+}
+
+@media (width < 40rem) {
+  /* Bảng có độ rộng cố định (px, tức mọi cột đều đã đặt độ rộng) thường rộng hơn màn hình điện
+     thoại: cuộn ngang ngay trong bảng thay vì làm cả trang tràn ngang. */
+  div.safe-html-content table:has(> colgroup)[style*='px'] {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Bảng co giãn theo cột nội dung: bỏ độ rộng cố định của từng cột để bảng luôn vừa màn hình. */
+  div.safe-html-content table:has(> colgroup):not([style*='px']) :is(col, th, td) {
+    width: auto !important;
+  }
+}
+
+/* --- Special Container ----------------------------------------------------------------------- */
+
+/* Nền, viền, padding và độ rộng (%) nằm trong style do editor ghi. */
+div.safe-html-content div[data-special-container] {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-block: 1rem;
+}
+
+@media (width < 40rem) {
+  /* Trên điện thoại khối này chiếm cả cột: một phần của cột thì quá hẹp để đọc. */
+  div.safe-html-content div[data-special-container] {
+    width: auto !important;
+  }
+}
+
+/* Vị trí của bảng hoặc Special Container hẹp hơn cột nội dung (mặc định: trái). */
+div.safe-html-content :is(table, div[data-special-container])[data-align='center'] {
+  margin-inline: auto;
+}
+
+div.safe-html-content :is(table, div[data-special-container])[data-align='right'] {
+  margin-left: auto;
+}
+
+/* --- Video YouTube --------------------------------------------------------------------------- */
+
+div.safe-html-content div[data-youtube-video] {
+  margin-block: 1rem;
+}
+
+/* Editor lưu iframe 640x360: giữ tỉ lệ 16:9 và co lại trên màn hình hẹp. */
+div.safe-html-content iframe {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 1rem;
+}
+
+/* --- Ngắt trang ------------------------------------------------------------------------------ */
+
+/* Chỉ có tác dụng khi in; trên màn hình không hiển thị gì. */
+div.safe-html-content div[data-page-break] {
+  display: none;
+}
+
+@media print {
+  div.safe-html-content div[data-page-break] {
+    display: block;
+    height: 0;
+    break-after: page;
+  }
+}
+
+/* --- Chỉ số trên / dưới ---------------------------------------------------------------------- */
+
+div.safe-html-content :is(sub, sup) {
+  position: relative;
+  font-size: 75%;
+  line-height: 0;
+  vertical-align: baseline;
+}
+
+div.safe-html-content sub {
+  bottom: -0.25em;
+}
+
+div.safe-html-content sup {
+  top: -0.5em;
+}

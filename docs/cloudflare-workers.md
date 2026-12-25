@@ -142,7 +142,7 @@ Rủi ro cần xử lý ở BE:
 
 - **Ổ đĩa dyno Heroku là tạm thời**: file upload lưu trên dyno mất khi dyno khởi động lại (ít nhất
   mỗi ngày và mỗi lần deploy). Ảnh cần nằm ở object storage (R2, S3, Cloudinary...).
-- **URL ảnh cũ trong rich text**: TinyMCE lưu URL ảnh tuyệt đối theo domain lúc upload
+- **URL ảnh cũ trong rich text**: trình soạn thảo cũ (TinyMCE) lưu URL ảnh tuyệt đối theo domain lúc upload
   (`relative_urls: false`, `remove_script_host: false`). Nội dung chứa
   `https://thepocketshoes.store/files/...` sẽ 404 vì domain giờ trỏ vào Worker, Worker không phục vụ
   `/files`. Xử lý bằng cách migrate URL trong DB, hoặc Redirect Rule `/files/*` sang nơi lưu ảnh mới.

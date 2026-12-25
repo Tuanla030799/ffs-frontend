@@ -5,6 +5,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { sanitizeHtml } from '@/lib/sanitizeHtml'
+// Kiểu hiển thị cho markup của editor mới (ảnh có data-align, bảng, video...). Chỉ bổ sung quy
+// tắc; kiểu của nội dung cũ vẫn nằm trong khối style scoped bên dưới.
+import '@/assets/rich-text-content.css'
 
 const props = defineProps<{ html?: string }>()
 // Trang đã có <h1> (tên sản phẩm/bài viết): hạ <h1> trong nội dung rich text xuống <h2> để mỗi

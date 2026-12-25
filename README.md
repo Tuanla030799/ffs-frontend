@@ -12,7 +12,7 @@ Quy ước làm việc với repo (cấu trúc, UI, commit, kiểm thử): xem [
 - Pinia lưu phiên đăng nhập admin, theme và trạng thái loading
 - Axios client chung: tự gắn `Bearer accessToken`, refresh token khi gặp 401
 - Tailwind CSS v4 (`@tailwindcss/vite`), design token `--ui-*` trong `src/style.css`
-- TinyMCE 7 soạn nội dung rich text trong admin (mô tả sản phẩm, blog)
+- Tiptap 3 soạn nội dung rich text trong admin (mô tả sản phẩm, blog)
 - DOMPurify (trình duyệt) và bộ lọc HTML riêng cho SSR (`src/lib/sanitizeHtml.ts`)
 - Swiper cho slider trang chủ và gallery sản phẩm
 

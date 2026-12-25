@@ -22,7 +22,7 @@
           <div
             ref="panelRef"
             :class="panelClasses"
-            role="dialog"
+            :role="role"
             aria-modal="true"
             :aria-labelledby="title ? titleId : undefined"
             :aria-describedby="description ? descriptionId : undefined"
@@ -79,7 +79,10 @@ const props = withDefaults(
     ariaLabel?: string
     mobileSheet?: boolean
     fullscreen?: boolean
-    maxWidth?: 'sm' | 'md' | 'lg' | 'xl'
+    // 'wide' (max-w-5xl) dành cho form nhiều cột trong admin.
+    maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | 'wide'
+    // 'alertdialog' cho hộp xác nhận thao tác nguy hiểm (xóa).
+    role?: 'dialog' | 'alertdialog'
   }>(),
   {
     title: '',
@@ -88,6 +91,7 @@ const props = withDefaults(
     mobileSheet: true,
     fullscreen: false,
     maxWidth: 'lg',
+    role: 'dialog',
   },
 )
 
@@ -113,6 +117,7 @@ const panelClasses = computed(() => {
     md: 'sm:max-w-md',
     lg: 'sm:max-w-xl',
     xl: 'sm:max-w-2xl',
+    wide: 'sm:max-w-5xl',
   }
   return cn(
     'flex w-full flex-col bg-[var(--ui-surface)] p-4 shadow-2xl outline-none sm:p-5',
