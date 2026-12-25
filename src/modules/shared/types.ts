@@ -34,12 +34,15 @@ export function unwrapList<T>(data: unknown, fallbackPage = 1, fallbackLimit = 2
     totalPages,
   }
 }
+// Tạo formatter một lần: khởi tạo Intl.NumberFormat tốn CPU và hàm này chạy cho từng giá khi SSR.
+let vndFormatter: Intl.NumberFormat | undefined
 export function money(value?: number | null) {
-  return new Intl.NumberFormat('vi-VN', {
+  vndFormatter ||= new Intl.NumberFormat('vi-VN', {
     style: 'currency',
     currency: 'VND',
     maximumFractionDigits: 0,
-  }).format(Number(value || 0))
+  })
+  return vndFormatter.format(Number(value || 0))
 }
 export function asArray<T>(value: T[] | null | undefined): T[] {
   return Array.isArray(value) ? value : []

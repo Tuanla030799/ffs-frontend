@@ -181,13 +181,23 @@ const { data: home, pending } = await useAsyncData(
     }
 
     const blogs = blogResult.status === 'fulfilled' ? blogResult.value.items : []
+    const randomBlog = blogs.length ? blogs[Math.floor(Math.random() * blogs.length)] : undefined
+    const collections = collectionResult.status === 'fulfilled' ? collectionResult.value.items : []
     return {
       hero: bannerResult.status === 'fulfilled' ? bannerResult.value[0] || null : null,
       featured: featuredResult.status === 'fulfilled' ? featuredResult.value : [],
       saleProducts: saleResult.status === 'fulfilled' ? saleResult.value.items : [],
       feedbacks: feedbackResult.status === 'fulfilled' ? feedbackResult.value.items : [],
-      collections: collectionResult.status === 'fulfilled' ? collectionResult.value.items : [],
-      randomBlog: blogs.length ? blogs[Math.floor(Math.random() * blogs.length)] || null : null,
+      // API danh sách trả kèm toàn bộ nội dung bài viết và mô tả bộ sưu tập. Thẻ ở trang chủ không
+      // hiển thị chúng, nên bỏ đi để không bị chép nguyên vào payload trong HTML.
+      collections: collections.map((collection) => ({
+        ...collection,
+        descriptionHtml: undefined,
+        descriptionJson: undefined,
+      })),
+      randomBlog: randomBlog
+        ? { ...randomBlog, contentHtml: undefined, contentJson: undefined }
+        : null,
     }
   },
   { lazy: true, deep: false },

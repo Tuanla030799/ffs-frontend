@@ -18,6 +18,11 @@ if (isCloudflareBuild && !/^https:\/\//i.test(apiBaseUrl)) {
     '[cloudflare] NUXT_PUBLIC_API_BASE_URL nên là URL HTTPS đầy đủ của BE (Worker không proxy /api).',
   )
 }
+// Bản axios dành cho trình duyệt (chỉ có adapter fetch và XHR). Bản mặc định kéo theo adapter
+// `http` của Node cùng follow-redirects, form-data... mà Worker không cần.
+const axiosBrowserBuild = fileURLToPath(
+  new URL('./node_modules/axios/dist/esm/axios.js', import.meta.url),
+)
 const publicCacheHeaders = {
   'cache-control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400',
 }
@@ -122,7 +127,13 @@ export default defineNuxtConfig({
       }
     },
   },
+  experimental: {
+    // Workers: gộp Vue vào bundle server và bỏ trình biên dịch template (không component nào
+    // dùng `template` lúc chạy), nên Worker khởi động nhẹ hơn. Build Node giữ mặc định.
+    externalVue: !isCloudflareBuild,
+  },
   nitro: {
+    alias: isCloudflareBuild ? { axios: axiosBrowserBuild } : {},
     // Chỉ có tác dụng khi build với preset Cloudflare; build Node bỏ qua khối này.
     cloudflare: {
       // Dùng wrangler.jsonc ở root làm cấu hình deploy duy nhất.
