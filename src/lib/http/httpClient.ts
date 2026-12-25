@@ -40,6 +40,15 @@ function normalizeAxiosError(error: unknown) {
 
 let refreshPromise: Promise<string> | null = null
 
+// Khi SSR, khách đang chờ HTML: API chậm quá mức này thì trả trang lỗi (hoặc bản HTML cũ ở edge,
+// xem server/plugins/edge-cache.ts) thay vì giữ kết nối tới hết timeout thường. Trình duyệt vẫn
+// dùng timeout đầy đủ khi tải lại dữ liệu.
+const SSR_API_TIMEOUT_MS = 5000
+
+function defaultTimeout() {
+  return import.meta.server ? Math.min(env.apiTimeout, SSR_API_TIMEOUT_MS) : env.apiTimeout
+}
+
 function resolveBaseURL(baseURL?: string) {
   const value = (baseURL || env.apiBaseUrl || '/api').trim()
   if (/^[a-z][a-z\d+\-.]*:\/\//i.test(value)) return value
@@ -141,7 +150,7 @@ function createHttpClient(config?: AxiosRequestConfig): AxiosInstance {
       const nextConfig: RetryableConfig = {
         ...requestConfig,
         baseURL: resolveBaseURL(requestConfig.baseURL),
-        timeout: requestConfig.timeout || env.apiTimeout,
+        timeout: requestConfig.timeout || defaultTimeout(),
         headers: {
           ...(requestConfig.headers || {}),
           'X-Requested-With': 'XMLHttpRequest',

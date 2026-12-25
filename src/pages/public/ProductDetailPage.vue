@@ -581,7 +581,24 @@ watch(
 )
 
 onMounted(() => {
-  if (hydratedFromServer) void refreshProduct()
+  if (!hydratedFromServer) return
+  if (!product.value) {
+    void refreshProduct()
+    return
+  }
+  // Làm mới ngầm và giữ nội dung SSR khi API lỗi: `refresh()` của useAsyncData xoá dữ liệu đang
+  // có nếu request thất bại, khiến trang đang xem được (HTML từ cache edge, kể cả bản cũ được trả
+  // lúc BE hỏng) biến thành trang lỗi. Riêng 404 (sản phẩm đã bị xoá) vẫn đi qua `refresh()` để
+  // hiện trang "không tìm thấy".
+  const requestedSlug = slug.value
+  productApi.detail(requestedSlug).then(
+    (fresh) => {
+      if (slug.value === requestedSlug) product.value = fresh
+    },
+    (error) => {
+      if (isNotFoundError(error) && slug.value === requestedSlug) void refreshProduct()
+    },
+  )
 })
 
 // GA4 view_item: chỉ chạy trên trình duyệt, mỗi sản phẩm một lần (refreshProduct sau khi hydrate

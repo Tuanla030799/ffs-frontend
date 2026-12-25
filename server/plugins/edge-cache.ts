@@ -7,15 +7,26 @@ import {
 } from '../utils/edgeCacheRules'
 
 // Giảm số lần Worker phải render HTML (CPU) trên gói Free. Có hai lớp cache, cả hai chỉ chạy
-// trên Workers (có event.context.cloudflare); build Node/Docker chỉ dùng phần 404 sớm bên dưới.
+// trên Workers (có event.context.cloudflare); build Node/Docker chỉ dùng phần 404 sớm và mã 503
+// khi BE lỗi bên dưới.
 //
 // 1. Workers Cache (`cache.enabled` trong wrangler.jsonc): Cloudflare trả HTML đã cache trước
 //    khi gọi Worker. Plugin chỉ đặt header cho từng response; khoá cache gồm cả query string
 //    nên link quảng cáo (utm_*, fbclid...) luôn trượt lớp này.
-// 2. Cache API (caches.default, theo từng data center, 5 phút): phục vụ link quảng cáo từ bản
-//    HTML của URL sạch. Khi Workers Cache tắt, lớp này phục vụ cả URL sạch như trước đây.
+// 2. Cache API (caches.default, theo từng data center): phục vụ link quảng cáo từ bản HTML của
+//    URL sạch trong 5 phút. Khi Workers Cache tắt, lớp này phục vụ cả URL sạch như trước đây.
 //    Cache API không hoạt động trên *.workers.dev.
-const LAYER2_TTL_SECONDS = 300
+//
+// Khi API lỗi lúc render (stale-if-error): bản HTML ở lớp 2 được giữ thêm vài ngày để trả thay
+// cho trang lỗi. Không có bản nào và BE đang lỗi thì trang trả 503 (ở mọi build): Workers Cache
+// tự trả bản đã hết hạn của nó (nếu chưa bị xoá), không nơi nào lưu trang lỗi và công cụ tìm
+// kiếm không lập chỉ mục nó.
+const LAYER2_FRESH_SECONDS = 300
+const LAYER2_KEEP_SECONDS = 3 * 24 * 60 * 60
+// Bản cũ trả khi API lỗi được Workers Cache giữ ngắn, để không phải render lại (và chờ API hết
+// timeout) cho từng khách trong lúc BE đang hỏng.
+const STALE_SHARED_TTL_SECONDS = 60
+const RENDERED_AT_HEADER = 'x-rendered-at'
 
 type EdgeCache = {
   match(request: Request): Promise<Response | undefined>
@@ -38,6 +49,11 @@ type EdgePlan = {
   // Khoá Cache API của bản HTML sạch.
   key?: Request
   hit: boolean
+}
+
+function isFresh(cached: Response) {
+  const renderedAt = Number(cached.headers.get(RENDERED_AT_HEADER))
+  return renderedAt > 0 && Date.now() - renderedAt < LAYER2_FRESH_SECONDS * 1000
 }
 
 function edgeCache(): EdgeCache | undefined {
@@ -122,7 +138,7 @@ export default defineNitroPlugin((nitroApp) => {
     if (!plan.key || (plan.workersCache && !plan.tracking)) return
 
     const cached = await edgeCache()!.match(plan.key)
-    if (!cached) return
+    if (!cached || !isFresh(cached)) return
 
     plan.hit = true
     ctx.response = {
@@ -134,12 +150,34 @@ export default defineNitroPlugin((nitroApp) => {
     }
   })
 
-  nitroApp.hooks.hook('render:response', (response, { event }) => {
+  nitroApp.hooks.hook('render:response', async (response, { event }) => {
     const plan = event.context.edgePlan as EdgePlan | undefined
-    if (!plan) return
-
     const statusCode = response.statusCode ?? getResponseStatus(event)
     const renderedHeaders = new Headers(response.headers as Record<string, string>)
+
+    // API lỗi lúc render: trang vẫn trả 200 kèm thông báo lỗi hoặc thiếu nội dung. 404 không
+    // tính: sản phẩm, bài viết đã xoá không được hiện lại từ bản cũ.
+    const failed = statusCode === 200 && Boolean(event.context.skipEdgeCache) && !plan?.hit
+    let stale = false
+    if (failed && plan?.cacheable && plan.key) {
+      const copy = await edgeCache()!
+        .match(plan.key)
+        .catch(() => undefined)
+      if (copy) {
+        stale = true
+        response.body = await copy.text()
+      }
+    }
+    // Không có bản cũ và BE đang lỗi (5xx, timeout): trả 503 thay cho 200, ở cả build Node, nơi
+    // cache `swr` của Nitro giữ trang 200 trong 5 phút nhưng bỏ qua mã lỗi.
+    const unavailable = failed && !stale && Boolean(event.context.ssrDataError)
+    if (unavailable) {
+      response.statusCode = 503
+      response.statusMessage = 'Service Unavailable'
+      response.headers = { ...response.headers, 'cache-control': 'no-store' }
+    }
+    if (!plan) return
+
     // Không cache trang lỗi, trang thiếu dữ liệu (skipEdgeCache) hay response có cookie.
     const storable =
       plan.cacheable &&
@@ -149,18 +187,22 @@ export default defineNitroPlugin((nitroApp) => {
       !renderedHeaders.has('set-cookie')
 
     const headers: Record<string, string> = {}
-    if (plan.key) headers['x-edge-cache'] = plan.hit ? 'HIT' : 'MISS'
+    if (plan.key) headers['x-edge-cache'] = stale ? 'STALE' : plan.hit ? 'HIT' : 'MISS'
     if (plan.workersCache) {
       // Mọi response HTML phải nói rõ có cache hay không: thiếu Cache-Control thì Workers Cache
       // tự giữ 200 trong 2 giờ. `Cloudflare-CDN-Cache-Control` chỉ dành cho edge và được ưu tiên
       // hơn Cache-Control; trình duyệt luôn hỏi lại edge để thấy nội dung ngay sau khi xoá cache.
       // Admin, checkout, trang có bộ lọc, link quảng cáo và trang lỗi không bao giờ vào lớp này.
-      const shared = storable && !plan.tracking
+      const shared = (storable || stale) && !plan.tracking
+      // `stale-if-error`: Worker lỗi (ném lỗi, 5xx) lúc làm mới thì Cloudflare trả tiếp bản đã hết
+      // hạn, tối đa bằng thời gian giữ bản ở lớp 2.
+      const sharedTtl = stale ? STALE_SHARED_TTL_SECONDS : workersCacheTtl(plan.pathname)
       headers['cache-control'] = shared ? 'public, max-age=0' : 'private, no-cache'
       headers['cloudflare-cdn-cache-control'] = shared
-        ? `public, max-age=${workersCacheTtl(plan.pathname)}`
+        ? `public, max-age=${sharedTtl}, stale-if-error=${LAYER2_KEEP_SECONDS}`
         : 'no-store'
     }
+    if (unavailable) headers['cache-control'] = 'no-store'
     response.headers = { ...response.headers, ...headers }
 
     if (!storable || !plan.key || plan.hit) return
@@ -171,7 +213,8 @@ export default defineNitroPlugin((nitroApp) => {
         status: 200,
         headers: {
           'content-type': renderedHeaders.get('content-type') || 'text/html;charset=utf-8',
-          'cache-control': `public, max-age=${LAYER2_TTL_SECONDS}`,
+          'cache-control': `public, max-age=${LAYER2_KEEP_SECONDS}`,
+          [RENDERED_AT_HEADER]: String(Date.now()),
         },
       }),
     )

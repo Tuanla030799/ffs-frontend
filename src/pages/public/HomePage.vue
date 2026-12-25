@@ -174,6 +174,10 @@ const { data: home, pending } = await useAsyncData(
     // Có phần lỗi thì không lưu HTML vào cache edge (xem server/plugins/edge-cache.ts).
     if (requestEvent && results.some((result) => result.status === 'rejected')) {
       requestEvent.context.skipEdgeCache = true
+      // Mọi API đều lỗi (BE hỏng hẳn): trang gần như rỗng, coi như mất dữ liệu chính.
+      if (results.every((result) => result.status === 'rejected')) {
+        requestEvent.context.ssrDataError = true
+      }
     }
 
     const blogs = blogResult.status === 'fulfilled' ? blogResult.value.items : []
