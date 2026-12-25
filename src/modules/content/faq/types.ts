@@ -18,6 +18,7 @@ export interface FaqListQuery {
 export interface FaqPayload {
   question: string
   answerHtml: string
-  sortOrder: number
+  // Bỏ trống: tạo mới thì BE xếp cuối, cập nhật thì giữ nguyên. Đổi thứ tự qua `faqApi.move`.
+  sortOrder?: number
   status: 'ACTIVE' | 'INACTIVE' | string
 }

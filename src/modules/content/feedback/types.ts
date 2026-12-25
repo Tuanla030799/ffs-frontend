@@ -23,6 +23,8 @@ export interface CustomerFeedbackPayload {
   fileId: string
   customerName: string | null
   description: string | null
-  sortOrder: number
+  // Bỏ trống: tạo mới thì BE xếp cuối, cập nhật thì giữ nguyên. Đổi thứ tự qua
+  // `customerFeedbackApi.move`.
+  sortOrder?: number
   status: Status
 }

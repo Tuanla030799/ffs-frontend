@@ -2,15 +2,16 @@
   <CrudShell
     v-model:keyword="query.keyword"
     v-model:status="query.status"
-    title="Quản lý brands"
-    description="Thương hiệu sản phẩm"
+    title="Quản lý thương hiệu"
+    description="Thương hiệu sản phẩm, hiển thị theo đúng thứ tự trong bảng. Kéo biểu tượng ở đầu dòng (hoặc dùng phím mũi tên lên, xuống) để đổi thứ tự."
+    create-label="Thêm thương hiệu"
     :loading="loading"
     :error="error || masterError"
     :status-options="commonStatusValues"
     :show-modal="Boolean(editing)"
-    :modal-title="editing === 'new' ? 'Tạo brand' : 'Cập nhật brand'"
+    :modal-title="editing === 'new' ? 'Thêm thương hiệu' : 'Cập nhật thương hiệu'"
     :confirm-open="Boolean(deleting)"
-    :confirm-text="`Xóa brand ${deleting?.name || ''}?`"
+    :confirm-text="`Xóa thương hiệu ${deleting?.name || ''}?`"
     @create="openCreate"
     @reload="load"
     @search="search"
@@ -24,22 +25,22 @@
           {{ notice }}
         </p>
         <div class="grid gap-3 md:grid-cols-3">
-          <UiInput v-model="form.name" placeholder="Name *" required label="Tên thương hiệu" />
-          <UiInput v-model="form.slug" placeholder="Slug" label="Slug" />
+          <UiInput
+            v-model="form.name"
+            placeholder="Tên thương hiệu"
+            required
+            label="Tên thương hiệu"
+          />
+          <UiInput v-model="form.slug" placeholder="Tự tạo từ tên nếu bỏ trống" label="Slug" />
           <UiSelect v-model="form.status" label="Trạng thái">
             <option v-for="status in commonStatuses" :key="status.value" :value="status.value">
               {{ status.label }}
             </option>
           </UiSelect>
-          <UiInput
-            v-model.number="form.sortOrder"
-            placeholder="Sort order"
-            label="Thứ tự sắp xếp"
-          />
           <UiTextarea
             v-model="form.description"
-            class="md:col-span-2"
-            placeholder="Description"
+            class="md:col-span-3"
+            placeholder="Mô tả ngắn về thương hiệu"
             label="Mô tả"
           />
           <div class="md:col-span-3">
@@ -69,13 +70,13 @@
           </div>
         </div>
         <div class="flex justify-end gap-2">
-          <UiButton native-type="button" variant="secondary" @click="editing = null"
-            >Cancel</UiButton
-          >
-          <UiButton native-type="submit">Save</UiButton>
+          <UiButton native-type="button" variant="secondary" @click="editing = null">Hủy</UiButton>
+          <UiButton native-type="submit">Lưu</UiButton>
         </div>
       </UiForm>
     </template>
+
+    <p v-if="sortHint" class="text-sm text-slate-500">{{ sortHint }}</p>
 
     <UiTable
       :columns="columns"
@@ -86,7 +87,12 @@
       striped
       row-key="id"
       min-width="min-w-[860px]"
-      empty-text="Không có brand."
+      empty-text="Không có thương hiệu."
+      sortable
+      :sort-disabled="Boolean(sortHint)"
+      :sort-busy="sortBusy"
+      :sort-handle-label="(row) => `thương hiệu ${row.name}`"
+      @move="handleMove"
     >
       <template #cell-name="{ row }"
         ><span class="font-black text-slate-950">{{ row.name }}</span></template
@@ -104,16 +110,8 @@
       >
       <template #cell-createdAt="{ row }">{{ formatLocalDateTime(row.createdAt) }}</template>
       <template #cell-actions="{ row }"
-        ><UiDropdown
-          :items="actionItems"
-          placement="right"
-          @select="(key) => handleRowAction(key, row)"
-        >
-          <template #trigger>
-            <UiButton variant="ghost">Thao tác</UiButton>
-          </template>
-        </UiDropdown></template
-      >
+        ><RowActions :name="row.name" @edit="openEdit(row.id)" @delete="deleting = row"
+      /></template>
     </UiTable>
 
     <UiPagination
@@ -128,13 +126,13 @@
 </template>
 
 <script setup lang="ts">
+import RowActions from '@/components/admin/RowActions.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import CrudShell from '@/pages/admin/CrudShell.vue'
 import ImageUpload from '@/components/common/ImageUpload.vue'
 import { usePageQuery } from '@/composables/usePageQuery'
 import {
   UiButton,
-  UiDropdown,
   UiForm,
   UiInput,
   UiPagination,
@@ -146,6 +144,7 @@ import { brandApi } from '@/modules/content/brand/api'
 import { getErrorMessage, required } from '@/modules/shared/hooks'
 import { useMasterData } from '@/modules/shared/master-data/hooks'
 import { resolveFileUrl } from '@/lib/fileUrl'
+import { useRowOrdering } from '@/lib/ordering'
 import { formatLocalDateTime } from '@/lib/dateTime'
 import { slugify, syncAutoSlug } from '@/lib/slug'
 import type { Brand, BrandPayload } from '@/modules/content/brand/types'
@@ -162,40 +161,45 @@ const uploaded = ref<UploadedFile | null>(null)
 const uploadSizeGuide = ref<UploadedFile | null>(null)
 const total = ref(0)
 const totalPages = ref(0)
-const query = reactive({ keyword: '', status: '', page: pageQuery.value(), limit: 50 })
+// Kéo thả sắp xếp cần toàn bộ danh sách trên một trang: tải tối đa 100 dòng (giới hạn của BE).
+const query = reactive({ keyword: '', status: '', page: pageQuery.value(), limit: 100 })
 const page = computed(() => Number(query.page || 1))
+// Bộ lọc đã áp cho lần tải gần nhất (không phải nội dung đang gõ trong ô tìm kiếm).
+const filtered = ref(false)
+// Không gửi sortOrder: tạo mới thì BE xếp cuối, cập nhật thì giữ nguyên thứ tự.
 const form = reactive<BrandPayload>({
   name: '',
   slug: '',
   description: '',
   fileId: '',
   status: 'ACTIVE',
-  sortOrder: 0,
   fileSizeId: '',
 })
 const { data: masterData, error: masterError, load: loadMasterData } = useMasterData('admin')
 const commonStatuses = computed(
   () =>
     masterData.value?.commonStatuses || [
-      { value: 'ACTIVE', label: 'ACTIVE' },
-      { value: 'INACTIVE', label: 'INACTIVE' },
+      { value: 'ACTIVE', label: 'Hoạt động' },
+      { value: 'INACTIVE', label: 'Tạm ẩn' },
     ],
 )
 const commonStatusValues = computed(() => commonStatuses.value.map((item) => item.value))
 const columns = [
   { key: 'name', label: 'Tên thương hiệu', cellAlign: 'left', width: '220px' },
   { key: 'logo', label: 'Logo', cellAlign: 'center', width: '120px' },
-  { key: 'sizeGuide', label: 'sizeGuide', cellAlign: 'center', width: '120px' },
+  { key: 'sizeGuide', label: 'Bảng size', cellAlign: 'center', width: '120px' },
   { key: 'slug', label: 'Slug', cellAlign: 'left', width: '180px' },
   { key: 'status', label: 'Trạng thái', cellAlign: 'center', width: '140px' },
-  { key: 'sortOrder', label: 'Thứ tự sắp xếp', cellAlign: 'center', width: '150px' },
   { key: 'createdAt', label: 'Ngày tạo', cellAlign: 'center', width: '180px' },
-  { key: 'actions', label: 'Actions', cellAlign: 'center', width: '120px' },
+  { key: 'actions', label: 'Hành động', cellAlign: 'center', width: '120px' },
 ] as const
-const actionItems = [
-  { key: 'edit', label: 'Edit' },
-  { key: 'delete', label: 'Delete' },
-]
+const { sortBusy, sortHint, handleMove } = useRowOrdering({
+  rows,
+  total,
+  filtered,
+  move: brandApi.move,
+  reload: () => load({ silent: true }),
+})
 
 function badgeClass(status: string) {
   return status === 'ACTIVE'
@@ -225,7 +229,6 @@ function fill(row?: Brand) {
     description: row?.description || '',
     fileId: row?.fileId || '',
     status: row?.status || 'ACTIVE',
-    sortOrder: row?.sortOrder || 0,
     fileSizeId: row?.fileSizeId || '',
   })
   uploaded.value = uploadedValue(row?.fileId, row?.imageUrl)
@@ -246,23 +249,19 @@ async function openEdit(id: string) {
   editing.value = row
   fill(row)
 }
-function handleRowAction(key: string, row: Brand) {
-  if (key === 'edit') {
-    void openEdit(row.id)
-    return
-  }
-  if (key === 'delete') deleting.value = row
-}
-async function load() {
-  loading.value = true
+async function load(options: { silent?: boolean } = {}) {
+  // Tải lại sau khi kéo thả thì không bật "Đang tải..." để bảng không giật.
+  if (!options.silent) loading.value = true
   error.value = ''
+  const params = { ...query }
   try {
-    const data = await brandApi.adminList(query)
+    const data = await brandApi.adminList(params)
     rows.value = data.items
     total.value = data.total
     totalPages.value = data.totalPages
     query.page = data.page || query.page
     query.limit = data.limit || query.limit
+    filtered.value = Boolean(params.keyword.trim() || params.status)
   } catch (e) {
     error.value = getErrorMessage(e)
   } finally {
@@ -281,7 +280,7 @@ function changePage(nextPage: number) {
   void load()
 }
 async function save() {
-  const msg = required(form.name, 'Name')
+  const msg = required(form.name, 'Tên thương hiệu')
   if (msg) {
     error.value = msg
     return
@@ -290,7 +289,7 @@ async function save() {
     const payload = { ...form, slug: form.slug || slugify(form.name) }
     if (editing.value === 'new') await brandApi.create(payload)
     else if (editing.value) await brandApi.update(editing.value.id, payload)
-    notice.value = 'Lưu brand thành công.'
+    notice.value = 'Lưu thương hiệu thành công.'
     editing.value = null
     await load()
   } catch (e) {
@@ -301,7 +300,7 @@ async function confirmRemove() {
   if (!deleting.value) return
   try {
     await brandApi.remove(deleting.value.id)
-    notice.value = 'Xóa brand thành công.'
+    notice.value = 'Xóa thương hiệu thành công.'
     deleting.value = null
     await load()
   } catch (e) {

@@ -3,11 +3,12 @@
     v-model:keyword="query.keyword"
     v-model:status="query.status"
     title="Quản lý danh mục"
-    description="Danh mục sản phẩm"
+    description="Danh mục sản phẩm, hiển thị theo đúng thứ tự trong bảng. Kéo biểu tượng ở đầu dòng (hoặc dùng phím mũi tên lên, xuống) để đổi thứ tự."
+    create-label="Thêm danh mục"
     :loading="loading"
     :error="error || masterError"
     :show-modal="Boolean(editing)"
-    :modal-title="editing === 'new' ? 'Tạo danh mục' : 'Cập nhật danh mục'"
+    :modal-title="editing === 'new' ? 'Thêm danh mục' : 'Cập nhật danh mục'"
     :confirm-open="Boolean(deleting)"
     :confirm-text="`Xóa danh mục ${deleting?.name || ''}?`"
     @create="openCreate"
@@ -22,14 +23,14 @@
         <UiInput
           v-model="form.name"
           class="rounded-xl border border-slate-200 p-3"
-          placeholder="Name"
+          placeholder="Tên danh mục"
           required
           label="Tên danh mục"
         />
         <UiInput
           v-model="form.slug"
           class="rounded-xl border border-slate-200 p-3"
-          placeholder="Slug"
+          placeholder="ten-danh-muc"
           required
           label="Slug"
         />
@@ -39,7 +40,7 @@
           label="Danh mục cha"
           @update:model-value="form.parentId = $event || null"
         >
-          <option value="">Không có parent</option>
+          <option value="">Không có danh mục cha</option>
           <option
             v-for="option in parentOptions"
             :key="option.id"
@@ -58,16 +59,10 @@
             {{ status.label }}
           </option>
         </UiSelect>
-        <UiInput
-          v-model.number="form.sortOrder"
-          class="rounded-xl border border-slate-200 p-3"
-          placeholder="Sort order"
-          label="Sắp xếp"
-        />
         <UiTextarea
           v-model="form.description"
           class="rounded-xl border border-slate-200 p-3 md:col-span-2"
-          placeholder="Description"
+          placeholder="Mô tả ngắn về danh mục"
           label="Mô tả"
         />
         <div class="flex justify-end gap-2 md:col-span-2">
@@ -79,6 +74,8 @@
       </UiForm>
     </template>
 
+    <p v-if="sortHint" class="text-sm text-slate-500">{{ sortHint }}</p>
+
     <UiTable
       :columns="columns"
       :rows="rows"
@@ -88,25 +85,22 @@
       striped
       row-key="id"
       min-width="min-w-[760px]"
-      empty-text="Không có category."
+      empty-text="Không có danh mục."
+      sortable
+      :sort-disabled="Boolean(sortHint)"
+      :sort-busy="sortBusy"
+      :sort-handle-label="(row) => `danh mục ${row.name}`"
+      @move="handleMove"
     >
       <template #cell-name="{ row }">
         <span class="font-bold text-slate-950">{{ row.name }}</span>
       </template>
       <template #cell-parentId="{ row }">{{ parentName(row.parentId) }}</template>
       <template #cell-status="{ row }"
-        ><span :class="badgeClass(row.status)">{{ row.status }}</span></template
+        ><span :class="badgeClass(row.status)">{{ statusLabel(row.status) }}</span></template
       >
       <template #cell-actions="{ row }">
-        <UiDropdown
-          :items="actionItems"
-          placement="right"
-          @select="(key) => handleRowAction(key, row)"
-        >
-          <template #trigger>
-            <UiButton variant="ghost">Thao tác</UiButton>
-          </template>
-        </UiDropdown>
+        <RowActions :name="row.name" @edit="openEdit(row)" @delete="deleting = row" />
       </template>
     </UiTable>
 
@@ -122,9 +116,9 @@
 </template>
 
 <script setup lang="ts">
+import RowActions from '@/components/admin/RowActions.vue'
 import {
   UiButton,
-  UiDropdown,
   UiForm,
   UiInput,
   UiPagination,
@@ -138,6 +132,7 @@ import { categoryApi } from '@/modules/catalog/category/api'
 import { usePageQuery } from '@/composables/usePageQuery'
 import { getErrorMessage } from '@/modules/shared/hooks'
 import { useMasterData } from '@/modules/shared/master-data/hooks'
+import { useRowOrdering } from '@/lib/ordering'
 import { syncAutoSlug } from '@/lib/slug'
 import type { Category, CategoryPayload } from '@/modules/catalog/category/types'
 
@@ -150,22 +145,25 @@ const editing = ref<Category | 'new' | null>(null)
 const deleting = ref<Category | null>(null)
 const total = ref(0)
 const totalPages = ref(0)
-const query = reactive({ keyword: '', status: '', page: pageQuery.value(), limit: 50 })
+// Kéo thả sắp xếp cần toàn bộ danh sách trên một trang: tải tối đa 100 dòng (giới hạn của BE).
+const query = reactive({ keyword: '', status: '', page: pageQuery.value(), limit: 100 })
 const page = computed(() => Number(query.page || 1))
+// Bộ lọc đã áp cho lần tải gần nhất (không phải nội dung đang gõ trong ô tìm kiếm).
+const filtered = ref(false)
+// Không gửi sortOrder: tạo mới thì BE xếp cuối, cập nhật thì giữ nguyên thứ tự.
 const form = reactive<CategoryPayload>({
   name: '',
   slug: '',
   parentId: null,
   description: '',
   status: 'ACTIVE',
-  sortOrder: 0,
 })
 const { data: masterData, error: masterError, load: loadMasterData } = useMasterData('admin')
 const commonStatuses = computed(
   () =>
     masterData.value?.commonStatuses || [
-      { value: 'ACTIVE', label: 'ACTIVE' },
-      { value: 'INACTIVE', label: 'INACTIVE' },
+      { value: 'ACTIVE', label: 'Hoạt động' },
+      { value: 'INACTIVE', label: 'Tạm ẩn' },
     ],
 )
 const currentCategoryId = computed(() =>
@@ -213,13 +211,21 @@ const columns = [
   { key: 'slug', label: 'Slug', cellAlign: 'left', width: '180px' },
   { key: 'parentId', label: 'Danh mục cha', cellAlign: 'left', width: '180px' },
   { key: 'status', label: 'Trạng thái', cellAlign: 'center', width: '140px' },
-  { key: 'sortOrder', label: 'Sắp xếp', cellAlign: 'center', width: '120px' },
   { key: 'actions', label: 'Hành động', cellAlign: 'center', width: '120px' },
 ] as const
-const actionItems = [
-  { key: 'edit', label: 'Edit' },
-  { key: 'delete', label: 'Delete' },
-]
+// Sau khi đổi thứ tự, ô chọn "Danh mục cha" và master data cũng phải theo thứ tự mới.
+const { sortBusy, sortHint, handleMove } = useRowOrdering({
+  rows,
+  total,
+  filtered,
+  move: categoryApi.move,
+  reload: () =>
+    Promise.allSettled([load({ silent: true }), loadCategoryOptions(), loadMasterData(true)]),
+})
+
+function statusLabel(status: string) {
+  return commonStatuses.value.find((item) => item.value === status)?.label || status
+}
 
 function badgeClass(status: string) {
   return status === 'ACTIVE'
@@ -253,7 +259,6 @@ function fill(row?: Category) {
   form.parentId = row?.parentId || null
   form.description = row?.description || ''
   form.status = row?.status || 'ACTIVE'
-  form.sortOrder = row?.sortOrder || 0
 }
 
 watch(
@@ -273,24 +278,19 @@ function openEdit(row: Category) {
   fill(row)
 }
 
-function handleRowAction(key: string, row: Category) {
-  if (key === 'edit') {
-    openEdit(row)
-    return
-  }
-  if (key === 'delete') deleting.value = row
-}
-
-async function load() {
-  loading.value = true
+async function load(options: { silent?: boolean } = {}) {
+  // Tải lại sau khi kéo thả thì không bật "Đang tải..." để bảng không giật.
+  if (!options.silent) loading.value = true
   error.value = ''
+  const params = { ...query }
   try {
-    const data = await categoryApi.adminList(query)
+    const data = await categoryApi.adminList(params)
     rows.value = data.items
     total.value = data.total
     totalPages.value = data.totalPages
     query.page = data.page || query.page
     query.limit = data.limit || query.limit
+    filtered.value = Boolean(params.keyword.trim() || params.status)
   } catch (err) {
     error.value = getErrorMessage(err)
   } finally {

@@ -3,7 +3,7 @@
     v-model:keyword="query.keyword"
     v-model:status="query.status"
     title="Câu hỏi thường gặp"
-    description="Các câu hỏi hiển thị ở trang /faq, sắp xếp theo thứ tự tăng dần."
+    description="Các câu hỏi hiển thị ở trang /faq theo đúng thứ tự trong bảng. Kéo biểu tượng ở đầu dòng (hoặc dùng phím mũi tên lên, xuống) để đổi thứ tự."
     create-label="Thêm câu hỏi"
     search-placeholder="Tìm theo câu hỏi..."
     :loading="loading"
@@ -23,17 +23,16 @@
       <UiForm as="form" class="grid gap-3 md:grid-cols-4" @submit.prevent="save">
         <UiInput
           v-model="form.question"
-          class="md:col-span-2"
+          class="md:col-span-3"
           required
           label="Câu hỏi"
           placeholder="Ví dụ: Bao lâu thì tôi nhận được hàng?"
           :maxlength="300"
         />
         <UiSelect v-model="form.status" label="Trạng thái">
-          <option value="ACTIVE">ACTIVE</option>
-          <option value="INACTIVE">INACTIVE</option>
+          <option value="ACTIVE">Hoạt động</option>
+          <option value="INACTIVE">Tạm ẩn</option>
         </UiSelect>
-        <UiInput v-model.number="form.sortOrder" type="number" label="Thứ tự" />
         <div class="md:col-span-4">
           <RichTextEditorField
             v-model="form.answerHtml"
@@ -53,6 +52,8 @@
       </UiForm>
     </template>
 
+    <p v-if="sortHint" class="text-sm text-slate-500">{{ sortHint }}</p>
+
     <UiTable
       :columns="columns"
       :rows="rows"
@@ -63,23 +64,20 @@
       row-key="id"
       min-width="min-w-[760px]"
       empty-text="Chưa có câu hỏi."
+      sortable
+      :sort-disabled="Boolean(sortHint)"
+      :sort-busy="sortBusy"
+      :sort-handle-label="(row) => `câu hỏi “${row.question}”`"
+      @move="handleMove"
     >
       <template #cell-question="{ row }">
         <span class="font-black text-slate-950">{{ row.question }}</span>
       </template>
       <template #cell-status="{ row }">
-        <span :class="badgeClass(row.status)">{{ row.status }}</span>
+        <span :class="badgeClass(row.status)">{{ statusLabel(row.status) }}</span>
       </template>
       <template #cell-actions="{ row }">
-        <UiDropdown
-          :items="actionItems"
-          placement="right"
-          @select="(key) => handleRowAction(key, row)"
-        >
-          <template #trigger>
-            <UiButton variant="ghost">Thao tác</UiButton>
-          </template>
-        </UiDropdown>
+        <RowActions :name="row.question" @edit="openEdit(row.id)" @delete="deleting = row" />
       </template>
     </UiTable>
 
@@ -95,12 +93,12 @@
 </template>
 
 <script setup lang="ts">
+import RowActions from '@/components/admin/RowActions.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import RichTextEditorField from '@/components/common/RichTextEditorField.vue'
 import {
   UiAlert,
   UiButton,
-  UiDropdown,
   UiForm,
   UiInput,
   UiPagination,
@@ -109,6 +107,7 @@ import {
 } from '@/components/ui'
 import { usePageQuery } from '@/composables/usePageQuery'
 import { useToast } from '@/composables/useToast'
+import { useRowOrdering } from '@/lib/ordering'
 import { htmlToPlainText } from '@/lib/seo'
 import { sanitizeHtml } from '@/lib/sanitizeHtml'
 import CrudShell from '@/pages/admin/CrudShell.vue'
@@ -128,19 +127,30 @@ const editing = ref<Faq | 'new' | null>(null)
 const deleting = ref<Faq | null>(null)
 const total = ref(0)
 const totalPages = ref(0)
-const query = reactive({ keyword: '', status: '', page: pageQuery.value(), limit: 50 })
+// Kéo thả sắp xếp cần toàn bộ danh sách trên một trang: tải tối đa 100 dòng (giới hạn của BE).
+const query = reactive({ keyword: '', status: '', page: pageQuery.value(), limit: 100 })
 const page = computed(() => Number(query.page || 1))
-const form = reactive<FaqPayload>({ question: '', answerHtml: '', sortOrder: 0, status: 'ACTIVE' })
+// Bộ lọc đã áp cho lần tải gần nhất (không phải nội dung đang gõ trong ô tìm kiếm).
+const filtered = ref(false)
+// Không gửi sortOrder: tạo mới thì BE xếp cuối, cập nhật thì giữ nguyên thứ tự.
+const form = reactive<FaqPayload>({ question: '', answerHtml: '', status: 'ACTIVE' })
 const columns = [
   { key: 'question', label: 'Câu hỏi', cellAlign: 'left' },
   { key: 'status', label: 'Trạng thái', cellAlign: 'center', width: '140px' },
-  { key: 'sortOrder', label: 'Thứ tự', cellAlign: 'center', width: '100px' },
   { key: 'actions', label: 'Hành động', cellAlign: 'center', width: '120px' },
 ] as const
-const actionItems = [
-  { key: 'edit', label: 'Sửa' },
-  { key: 'delete', label: 'Xóa' },
-]
+const STATUS_LABELS: Record<string, string> = { ACTIVE: 'Hoạt động', INACTIVE: 'Tạm ẩn' }
+const { sortBusy, sortHint, handleMove } = useRowOrdering({
+  rows,
+  total,
+  filtered,
+  move: faqApi.move,
+  reload: () => load({ silent: true }),
+})
+
+function statusLabel(status: string) {
+  return STATUS_LABELS[status] || status
+}
 
 function badgeClass(status: string) {
   return status === 'ACTIVE'
@@ -152,16 +162,10 @@ function fill(row?: Faq) {
   Object.assign(form, {
     question: row?.question || '',
     answerHtml: row?.answerHtml || '',
-    sortOrder: row?.sortOrder ?? nextSortOrder(),
     status: row?.status || 'ACTIVE',
   })
   formError.value = ''
   answerError.value = ''
-}
-
-// Câu hỏi mới mặc định nằm cuối danh sách đang xem.
-function nextSortOrder() {
-  return rows.value.reduce((max, row) => Math.max(max, row.sortOrder), 0) + 10
 }
 
 function openCreate() {
@@ -179,24 +183,19 @@ async function openEdit(id: string) {
   }
 }
 
-function handleRowAction(key: string, row: Faq) {
-  if (key === 'edit') {
-    void openEdit(row.id)
-    return
-  }
-  if (key === 'delete') deleting.value = row
-}
-
-async function load() {
-  loading.value = true
+async function load(options: { silent?: boolean } = {}) {
+  // Tải lại sau khi kéo thả thì không bật "Đang tải..." để bảng không giật.
+  if (!options.silent) loading.value = true
   error.value = ''
+  const params = { ...query }
   try {
-    const data = await faqApi.adminList(query)
+    const data = await faqApi.adminList(params)
     rows.value = data.items
     total.value = data.total
     totalPages.value = data.totalPages
     query.page = data.page || query.page
     query.limit = data.limit || query.limit
+    filtered.value = Boolean(params.keyword.trim() || params.status)
   } catch (e) {
     error.value = getErrorMessage(e)
   } finally {
@@ -230,7 +229,6 @@ async function save() {
       ...form,
       question: form.question.trim(),
       answerHtml,
-      sortOrder: Number(form.sortOrder) || 0,
     }
     if (editing.value === 'new') await faqApi.create(payload)
     else if (editing.value) await faqApi.update(editing.value.id, payload)

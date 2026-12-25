@@ -2,14 +2,15 @@
   <CrudShell
     v-model:keyword="query.keyword"
     v-model:status="query.status"
-    title="Quản lý collections"
-    description="Bộ sưu tập sản phẩm hiển thị trên storefront."
+    title="Quản lý bộ sưu tập"
+    description="Bộ sưu tập sản phẩm hiển thị trên trang bán hàng theo đúng thứ tự trong bảng. Kéo biểu tượng ở đầu dòng (hoặc dùng phím mũi tên lên, xuống) để đổi thứ tự."
+    create-label="Thêm bộ sưu tập"
     :loading="loading"
     :error="error || masterError"
     :show-modal="Boolean(editing)"
-    :modal-title="editing === 'new' ? 'Tạo collection' : 'Cập nhật collection'"
+    :modal-title="editing === 'new' ? 'Thêm bộ sưu tập' : 'Cập nhật bộ sưu tập'"
     :confirm-open="Boolean(deleting)"
-    :confirm-text="`Xóa collection ${deleting?.name || ''}?`"
+    :confirm-text="`Xóa bộ sưu tập ${deleting?.name || ''}?`"
     @create="openCreate"
     @reload="load"
     @search="search"
@@ -23,30 +24,25 @@
           {{ notice }}
         </p>
         <div class="grid gap-3 md:grid-cols-3">
-          <UiInput v-model="form.name" placeholder="Name *" required label="Tên" />
-          <UiInput v-model="form.slug" placeholder="Slug" label="Slug" />
+          <UiInput v-model="form.name" placeholder="Tên bộ sưu tập" required label="Tên" />
+          <UiInput v-model="form.slug" placeholder="Tự tạo từ tên nếu bỏ trống" label="Slug" />
           <UiSelect v-model="form.status" label="Trạng thái">
             <option v-for="status in commonStatuses" :key="status.value" :value="status.value">
               {{ status.label }}
             </option>
           </UiSelect>
-          <UiInput
-            v-model.number="form.sortOrder"
-            placeholder="Sort order"
-            label="Thứ tự sắp xếp"
-          />
           <UiTextarea
             v-model="form.excerpt"
-            class="md:col-span-2"
-            placeholder="Excerpt"
+            class="md:col-span-3"
+            placeholder="Một hai câu giới thiệu bộ sưu tập"
             label="Mô tả ngắn"
           />
           <div class="md:col-span-3">
             <RichTextEditorField
               v-model="form.descriptionHtml"
-              title="Nội dung collection"
-              description="Nội dung chi tiết về collection, có thể bao gồm text, hình ảnh,..."
-              placeholder="Viết mô tả collection..."
+              title="Nội dung bộ sưu tập"
+              description="Nội dung chi tiết về bộ sưu tập, có thể gồm chữ, hình ảnh,..."
+              placeholder="Viết mô tả bộ sưu tập..."
             />
           </div>
           <div class="md:col-span-3">
@@ -55,7 +51,7 @@
               scope="admin"
               accept="image/*"
               title="Thêm ảnh bìa"
-              description="Ảnh đại diện cho collection, hiển thị ở trang danh sách và chi tiết collection."
+              description="Ảnh đại diện cho bộ sưu tập, hiển thị ở trang danh sách và chi tiết bộ sưu tập."
               trigger-text="Thêm ảnh"
               @uploaded="assignCoverImage"
             />
@@ -65,11 +61,11 @@
             >
               <ImagePreview
                 :src="coverPreviewUrl"
-                :alt="form.name || 'Collection cover'"
-                :title="form.name || 'Collection cover'"
+                :alt="form.name || 'Ảnh bìa bộ sưu tập'"
+                :title="form.name || 'Ảnh bìa bộ sưu tập'"
               />
               <div class="space-y-2">
-                <UiInput :model-value="form.fileId" label="File ID" readonly />
+                <UiInput :model-value="form.fileId" label="Mã file" readonly />
                 <div class="flex justify-end">
                   <UiButton
                     native-type="button"
@@ -102,13 +98,13 @@
                 v-model="item.productId"
                 label="Chọn sản phẩm"
                 placeholder="Chọn sản phẩm"
-                search-placeholder="Tìm kiếm product..."
+                search-placeholder="Tìm sản phẩm..."
                 :page-size="20"
                 :selected-options="selectedProductOptions"
                 :fetch-options="fetchProductOptions"
                 @selected="rememberSelectedProduct"
               />
-              <UiInput v-model.number="item.sortOrder" placeholder="Sort" label="Thứ tự sắp xếp" />
+              <UiInput v-model.number="item.sortOrder" placeholder="0" label="Thứ tự sắp xếp" />
               <UiButton
                 native-type="button"
                 variant="danger"
@@ -120,13 +116,13 @@
         </section>
 
         <div class="flex justify-end gap-2">
-          <UiButton native-type="button" variant="secondary" @click="editing = null"
-            >Cancel</UiButton
-          >
-          <UiButton native-type="submit">Save</UiButton>
+          <UiButton native-type="button" variant="secondary" @click="editing = null">Hủy</UiButton>
+          <UiButton native-type="submit">Lưu</UiButton>
         </div>
       </UiForm>
     </template>
+
+    <p v-if="sortHint" class="text-sm text-slate-500">{{ sortHint }}</p>
 
     <UiTable
       :columns="columns"
@@ -137,7 +133,12 @@
       striped
       row-key="id"
       min-width="min-w-[940px]"
-      empty-text="Không có collection."
+      empty-text="Không có bộ sưu tập."
+      sortable
+      :sort-disabled="Boolean(sortHint)"
+      :sort-busy="sortBusy"
+      :sort-handle-label="(row) => `bộ sưu tập ${row.name}`"
+      @move="handleMove"
     >
       <template #cell-name="{ row }"
         ><span class="font-black text-slate-950">{{ row.name }}</span></template
@@ -147,23 +148,15 @@
         <span v-else>-</span></template
       >
       <template #cell-status="{ row }"
-        ><span :class="badgeClass(row.status)">{{ row.status }}</span></template
+        ><span :class="badgeClass(row.status)">{{ statusLabel(row.status) }}</span></template
       >
       <template #cell-productCount="{ row }">{{
         row.productCount || row.products?.length || 0
       }}</template>
       <template #cell-createdAt="{ row }">{{ formatLocalDateTime(row.createdAt) }}</template>
       <template #cell-actions="{ row }"
-        ><UiDropdown
-          :items="actionItems"
-          placement="right"
-          @select="(key) => handleRowAction(key, row)"
-        >
-          <template #trigger>
-            <UiButton variant="ghost">Thao tác</UiButton>
-          </template>
-        </UiDropdown></template
-      >
+        ><RowActions :name="row.name" @edit="openEdit(row.id)" @delete="deleting = row"
+      /></template>
     </UiTable>
 
     <UiPagination
@@ -178,6 +171,7 @@
 </template>
 
 <script setup lang="ts">
+import RowActions from '@/components/admin/RowActions.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import CrudShell from '@/pages/admin/CrudShell.vue'
 import AsyncSelect, { type AsyncSelectOption } from '@/components/common/AsyncSelect.vue'
@@ -186,7 +180,6 @@ import RichTextEditorField from '@/components/common/RichTextEditorField.vue'
 import { usePageQuery } from '@/composables/usePageQuery'
 import {
   UiButton,
-  UiDropdown,
   UiForm,
   UiInput,
   UiPagination,
@@ -199,6 +192,7 @@ import { productApi } from '@/modules/catalog/product/api'
 import { getErrorMessage, required } from '@/modules/shared/hooks'
 import { useMasterData } from '@/modules/shared/master-data/hooks'
 import { resolveFileUrl } from '@/lib/fileUrl'
+import { useRowOrdering } from '@/lib/ordering'
 import { isEditorJsContent, normalizeRichTextInput } from '@/lib/richText'
 import { sanitizeHtml } from '@/lib/sanitizeHtml'
 import { formatLocalDateTime } from '@/lib/dateTime'
@@ -225,8 +219,12 @@ const coverPreviewUrl = ref('')
 const hasLegacyDescription = ref(false)
 const total = ref(0)
 const totalPages = ref(0)
-const query = reactive({ keyword: '', status: '', page: pageQuery.value(), limit: 50 })
+// Kéo thả sắp xếp cần toàn bộ danh sách trên một trang: tải tối đa 100 dòng (giới hạn của BE).
+const query = reactive({ keyword: '', status: '', page: pageQuery.value(), limit: 100 })
 const page = computed(() => Number(query.page || 1))
+// Bộ lọc đã áp cho lần tải gần nhất (không phải nội dung đang gõ trong ô tìm kiếm).
+const filtered = ref(false)
+// Không gửi sortOrder: tạo mới thì BE xếp cuối, cập nhật thì giữ nguyên thứ tự.
 const form = reactive<CollectionPayload>({
   name: '',
   slug: '',
@@ -235,15 +233,14 @@ const form = reactive<CollectionPayload>({
   descriptionJson: null,
   fileId: '',
   status: 'ACTIVE',
-  sortOrder: 0,
   products: [],
 })
 const { data: masterData, error: masterError, load: loadMasterData } = useMasterData('admin')
 const commonStatuses = computed(
   () =>
     masterData.value?.commonStatuses || [
-      { value: 'ACTIVE', label: 'ACTIVE' },
-      { value: 'INACTIVE', label: 'INACTIVE' },
+      { value: 'ACTIVE', label: 'Hoạt động' },
+      { value: 'INACTIVE', label: 'Tạm ẩn' },
     ],
 )
 const selectedProductOptions = computed(() =>
@@ -254,16 +251,21 @@ const columns = [
   { key: 'cover', label: 'Ảnh bìa', cellAlign: 'center', width: '130px' },
   { key: 'slug', label: 'Slug', cellAlign: 'left', width: '180px' },
   { key: 'status', label: 'Trạng thái', cellAlign: 'center', width: '140px' },
-  { key: 'sortOrder', label: 'Sắp xếp', cellAlign: 'center', width: '120px' },
   { key: 'productCount', label: 'Sản phẩm', cellAlign: 'center', width: '120px' },
   { key: 'createdAt', label: 'Ngày tạo', cellAlign: 'center', width: '180px' },
   { key: 'actions', label: 'Hành động', cellAlign: 'center', width: '120px' },
 ] as const
-const actionItems = [
-  { key: 'edit', label: 'Edit' },
-  { key: 'delete', label: 'Delete' },
-]
+const { sortBusy, sortHint, handleMove } = useRowOrdering({
+  rows,
+  total,
+  filtered,
+  move: collectionApi.move,
+  reload: () => load({ silent: true }),
+})
 
+function statusLabel(status: string) {
+  return commonStatuses.value.find((item) => item.value === status)?.label || status
+}
 function badgeClass(status: string) {
   return status === 'ACTIVE'
     ? 'rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700'
@@ -304,7 +306,6 @@ function fill(row?: CollectionDetail) {
     descriptionJson: null,
     fileId: row?.fileId || '',
     status: row?.status || 'ACTIVE',
-    sortOrder: row?.sortOrder || 0,
     products: (row?.products || []).map((product, index) => ({
       productId: product.id || '',
       sortOrder: index,
@@ -339,23 +340,19 @@ async function openEdit(id: string) {
   editing.value = row
   fill(row)
 }
-function handleRowAction(key: string, row: Collection) {
-  if (key === 'edit') {
-    void openEdit(row.id)
-    return
-  }
-  if (key === 'delete') deleting.value = row
-}
-async function load() {
-  loading.value = true
+async function load(options: { silent?: boolean } = {}) {
+  // Tải lại sau khi kéo thả thì không bật "Đang tải..." để bảng không giật.
+  if (!options.silent) loading.value = true
   error.value = ''
+  const params = { ...query }
   try {
-    const data = await collectionApi.adminList(query)
+    const data = await collectionApi.adminList(params)
     rows.value = data.items
     total.value = data.total
     totalPages.value = data.totalPages
     query.page = data.page || query.page
     query.limit = data.limit || query.limit
+    filtered.value = Boolean(params.keyword.trim() || params.status)
   } catch (e) {
     error.value = getErrorMessage(e)
   } finally {
@@ -374,7 +371,7 @@ function changePage(nextPage: number) {
   void load()
 }
 async function save() {
-  const msg = required(form.name, 'Name')
+  const msg = required(form.name, 'Tên')
   if (msg) {
     error.value = msg
     return
@@ -389,7 +386,7 @@ async function save() {
     }
     if (editing.value === 'new') await collectionApi.create(payload)
     else if (editing.value) await collectionApi.update(editing.value.id, payload)
-    notice.value = 'Lưu collection thành công.'
+    notice.value = 'Lưu bộ sưu tập thành công.'
     editing.value = null
     await load()
   } catch (e) {
@@ -400,7 +397,7 @@ async function confirmRemove() {
   if (!deleting.value) return
   try {
     await collectionApi.remove(deleting.value.id)
-    notice.value = 'Xóa collection thành công.'
+    notice.value = 'Xóa bộ sưu tập thành công.'
     deleting.value = null
     await load()
   } catch (e) {

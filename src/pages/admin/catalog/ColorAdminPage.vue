@@ -2,14 +2,15 @@
   <CrudShell
     v-model:keyword="query.keyword"
     v-model:status="query.status"
-    title="Quản lý colors"
-    description="Quản lý màu sắc cho sản phẩm"
+    title="Quản lý màu sắc"
+    description="Màu sắc dùng cho sản phẩm. Kéo biểu tượng ở đầu dòng (hoặc dùng phím mũi tên lên, xuống) để đổi thứ tự hiển thị."
+    create-label="Thêm màu"
     :loading="loading"
     :error="error"
     :show-modal="Boolean(editing)"
-    :modal-title="editing === 'new' ? 'Tạo color' : 'Cập nhật color'"
+    :modal-title="editing === 'new' ? 'Thêm màu' : 'Cập nhật màu'"
     :confirm-open="Boolean(deleting)"
-    :confirm-text="`Xóa color ${deleting?.name || ''}?`"
+    :confirm-text="`Xóa màu ${deleting?.name || ''}?`"
     @create="openCreate"
     @reload="load"
     @search="search"
@@ -19,16 +20,15 @@
   >
     <template #form>
       <UiForm as="form" class="grid gap-3 md:grid-cols-2" @submit.prevent="save">
-        <UiInput v-model="form.name" required placeholder="black" label="Name" />
+        <UiInput v-model="form.name" required placeholder="black" label="Tên màu" />
         <div class="grid grid-cols-[64px_minmax(0,1fr)] gap-2">
           <UiInput v-model="colorPickerValue" type="color" label="Màu" />
-          <UiInput v-model="form.colorCode" placeholder="#000000" label="Color code" />
+          <UiInput v-model="form.colorCode" placeholder="#000000" label="Mã màu" />
         </div>
         <UiSelect v-model="form.status" label="Trạng thái">
-          <option>ACTIVE</option>
-          <option>INACTIVE</option>
+          <option value="ACTIVE">Hoạt động</option>
+          <option value="INACTIVE">Tạm ẩn</option>
         </UiSelect>
-        <UiInput v-model.number="form.sortOrder" placeholder="Sort" label="Sắp xếp" />
         <div class="flex justify-end gap-2 md:col-span-2">
           <UiButton native-type="button" variant="secondary" @click="editing = null">Hủy</UiButton>
           <UiButton native-type="submit">Lưu</UiButton>
@@ -36,13 +36,21 @@
       </UiForm>
     </template>
 
+    <p v-if="sortHint" class="text-sm text-slate-500">{{ sortHint }}</p>
+
     <UiTable
       :columns="columns"
       :rows="rows"
       :loading="loading"
       row-key="id"
-      empty-text="Không có color."
+      empty-text="Không có màu."
+      sortable
+      :sort-disabled="Boolean(sortHint)"
+      :sort-busy="sortBusy"
+      :sort-handle-label="(row) => `màu ${row.name || row.value || ''}`"
+      @move="handleMove"
     >
+      <template #cell-status="{ row }">{{ statusLabel(row.status) }}</template>
       <template #cell-swatch="{ row }">
         <span
           class="inline-block h-5 w-5 rounded-full border border-slate-200"
@@ -50,15 +58,7 @@
         />
       </template>
       <template #cell-actions="{ row }">
-        <UiDropdown
-          :items="actionItems"
-          placement="right"
-          @select="(key) => handleRowAction(key, row)"
-        >
-          <template #trigger>
-            <UiButton variant="ghost">Thao tác</UiButton>
-          </template>
-        </UiDropdown>
+        <RowActions :name="row.name || row.value" @edit="openEdit(row)" @delete="deleting = row" />
       </template>
     </UiTable>
 
@@ -74,10 +74,12 @@
 </template>
 
 <script setup lang="ts">
+import RowActions from '@/components/admin/RowActions.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import CrudShell from '@/pages/admin/CrudShell.vue'
-import { UiButton, UiDropdown, UiForm, UiInput, UiPagination, UiSelect, UiTable } from '@/components/ui'
+import { UiButton, UiForm, UiInput, UiPagination, UiSelect, UiTable } from '@/components/ui'
 import { usePageQuery } from '@/composables/usePageQuery'
+import { useRowOrdering } from '@/lib/ordering'
 import { colorApi } from '@/modules/catalog/color/api'
 import { getErrorMessage, required } from '@/modules/shared/hooks'
 import { masterDataApi } from '@/modules/shared/master-data/api'
@@ -91,13 +93,16 @@ const editing = ref<ProductColor | 'new' | null>(null)
 const deleting = ref<ProductColor | null>(null)
 const total = ref(0)
 const totalPages = ref(0)
-const query = reactive({ keyword: '', status: '', page: pageQuery.value(), limit: 50 })
+// Kéo thả sắp xếp cần toàn bộ danh sách trên một trang: tải tối đa 100 dòng (giới hạn của BE).
+const query = reactive({ keyword: '', status: '', page: pageQuery.value(), limit: 100 })
 const page = computed(() => Number(query.page || 1))
+// Bộ lọc đã áp cho lần tải gần nhất (không phải nội dung đang gõ trong ô tìm kiếm).
+const filtered = ref(false)
+// Không gửi sortOrder: tạo mới thì BE xếp cuối, cập nhật thì giữ nguyên thứ tự.
 const form = reactive<ProductColorPayload>({
   name: '',
   colorCode: '#000000',
   status: 'ACTIVE',
-  sortOrder: 0,
 })
 const colorPickerValue = computed({
   get: () =>
@@ -109,19 +114,24 @@ const columns = [
   { key: 'value', label: 'Tên', cellAlign: 'left' },
   { key: 'colorCode', label: 'Mã màu', cellAlign: 'center', width: '140px' },
   { key: 'status', label: 'Trạng thái', cellAlign: 'center', width: '140px' },
-  { key: 'sortOrder', label: 'Sắp xếp', cellAlign: 'center', width: '120px' },
   { key: 'actions', label: 'Hành động', cellAlign: 'center', width: '120px' },
 ] as const
-const actionItems = [
-  { key: 'edit', label: 'Edit' },
-  { key: 'delete', label: 'Delete' },
-]
+const STATUS_LABELS: Record<string, string> = { ACTIVE: 'Hoạt động', INACTIVE: 'Tạm ẩn' }
+const { sortBusy, sortHint, handleMove } = useRowOrdering({
+  rows,
+  total,
+  filtered,
+  move: colorApi.move,
+  reload: () => Promise.all([load({ silent: true }), refreshMasterData()]),
+})
 
+function statusLabel(status: string) {
+  return STATUS_LABELS[status] || status
+}
 function fill(row?: ProductColor) {
   form.name = row?.name || row?.label || row?.value || ''
   form.colorCode = row?.colorCode || '#000000'
   form.status = row?.status || 'ACTIVE'
-  form.sortOrder = row?.sortOrder || 0
 }
 function openCreate() {
   editing.value = 'new'
@@ -131,23 +141,19 @@ function openEdit(row: ProductColor) {
   editing.value = row
   fill(row)
 }
-function handleRowAction(key: string, row: ProductColor) {
-  if (key === 'edit') {
-    openEdit(row)
-    return
-  }
-  if (key === 'delete') deleting.value = row
-}
-async function load() {
-  loading.value = true
+async function load(options: { silent?: boolean } = {}) {
+  // Tải lại sau khi kéo thả thì không bật "Đang tải..." để bảng không giật.
+  if (!options.silent) loading.value = true
   error.value = ''
+  const params = { ...query }
   try {
-    const data = await colorApi.adminList(query)
+    const data = await colorApi.adminList(params)
     rows.value = data.items
     total.value = data.total
     totalPages.value = data.totalPages
     query.page = data.page || query.page
     query.limit = data.limit || query.limit
+    filtered.value = Boolean(params.keyword.trim() || params.status)
   } catch (e) {
     error.value = getErrorMessage(e)
   } finally {
@@ -169,7 +175,7 @@ async function refreshMasterData() {
   await masterDataApi.admin(true).catch(() => null)
 }
 async function save() {
-  const msg = required(form.name, 'Name')
+  const msg = required(form.name, 'Tên màu')
   if (msg) return (error.value = msg)
   try {
     const payload = { ...form, name: form.name.trim(), colorCode: form.colorCode?.trim() || null }

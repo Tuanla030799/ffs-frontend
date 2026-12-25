@@ -2,7 +2,7 @@
   <CrudShell
     v-model:status="query.status"
     title="Feedback khách hàng"
-    description="Ảnh feedback của khách (ảnh chụp tin nhắn, ảnh khách mang giày) hiển thị ở mục “Khách hàng của The Pocket Shoes nói gì” trên trang chủ, sắp xếp theo thứ tự tăng dần."
+    description="Ảnh feedback của khách (ảnh chụp tin nhắn, ảnh khách mang giày) hiển thị ở mục “Khách hàng của The Pocket Shoes nói gì” trên trang chủ theo đúng thứ tự trong bảng. Kéo biểu tượng ở đầu dòng (hoặc dùng phím mũi tên lên, xuống) để đổi thứ tự."
     create-label="Thêm ảnh feedback"
     :searchable="false"
     :loading="loading"
@@ -42,16 +42,15 @@
         </div>
         <UiInput
           v-model="form.customerName"
-          class="md:col-span-2"
+          class="md:col-span-3"
           label="Tên khách (tuỳ chọn)"
           placeholder="VD: Chị Lan, Hà Nội"
           :maxlength="120"
         />
         <UiSelect v-model="form.status" label="Trạng thái">
-          <option value="ACTIVE">ACTIVE</option>
-          <option value="INACTIVE">INACTIVE</option>
+          <option value="ACTIVE">Hoạt động</option>
+          <option value="INACTIVE">Tạm ẩn</option>
         </UiSelect>
-        <UiInput v-model.number="form.sortOrder" type="number" label="Thứ tự" />
         <UiTextarea
           v-model="form.description"
           class="md:col-span-4"
@@ -70,6 +69,8 @@
       </UiForm>
     </template>
 
+    <p v-if="sortHint" class="text-sm text-slate-500">{{ sortHint }}</p>
+
     <UiTable
       :columns="columns"
       :rows="rows"
@@ -80,6 +81,11 @@
       row-key="id"
       min-width="min-w-[760px]"
       empty-text="Chưa có ảnh feedback."
+      sortable
+      :sort-disabled="Boolean(sortHint)"
+      :sort-busy="sortBusy"
+      :sort-handle-label="(row) => `ảnh feedback của ${row.customerName || 'khách không tên'}`"
+      @move="handleMove"
     >
       <template #cell-preview="{ row }">
         <ImagePreview
@@ -97,18 +103,14 @@
         </div>
       </template>
       <template #cell-status="{ row }">
-        <span :class="badgeClass(row.status)">{{ row.status }}</span>
+        <span :class="badgeClass(row.status)">{{ statusLabel(row.status) }}</span>
       </template>
       <template #cell-actions="{ row }">
-        <UiDropdown
-          :items="actionItems"
-          placement="right"
-          @select="(key) => handleRowAction(key, row)"
-        >
-          <template #trigger>
-            <UiButton variant="ghost">Thao tác</UiButton>
-          </template>
-        </UiDropdown>
+        <RowActions
+          :name="row.customerName || undefined"
+          @edit="openEdit(row)"
+          @delete="deleting = row"
+        />
       </template>
     </UiTable>
 
@@ -124,13 +126,13 @@
 </template>
 
 <script setup lang="ts">
+import RowActions from '@/components/admin/RowActions.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import FileUpload from '@/components/common/FileUpload.vue'
 import ImagePreview from '@/components/common/ImagePreview.vue'
 import {
   UiAlert,
   UiButton,
-  UiDropdown,
   UiForm,
   UiInput,
   UiPagination,
@@ -141,6 +143,7 @@ import {
 import { usePageQuery } from '@/composables/usePageQuery'
 import { useToast } from '@/composables/useToast'
 import { resolveFileUrl } from '@/lib/fileUrl'
+import { useRowOrdering } from '@/lib/ordering'
 import CrudShell from '@/pages/admin/CrudShell.vue'
 import { customerFeedbackApi } from '@/modules/content/feedback/api'
 import { getErrorMessage } from '@/modules/shared/hooks'
@@ -161,26 +164,36 @@ const uploaded = ref<UploadedFile | null>(null)
 const previewUrl = ref('')
 const total = ref(0)
 const totalPages = ref(0)
-const query = reactive({ status: '', page: pageQuery.value(), limit: 50 })
+// Kéo thả sắp xếp cần toàn bộ danh sách trên một trang: tải tối đa 100 dòng (giới hạn của BE).
+const query = reactive({ status: '', page: pageQuery.value(), limit: 100 })
 const page = computed(() => Number(query.page || 1))
+// Bộ lọc trạng thái đã áp cho lần tải gần nhất.
+const filtered = ref(false)
+// Không gửi sortOrder: tạo mới thì BE xếp cuối, cập nhật thì giữ nguyên thứ tự.
 const form = reactive({
   fileId: '',
   customerName: '',
   description: '',
-  sortOrder: 0,
   status: 'ACTIVE',
 })
 const columns = [
   { key: 'preview', label: 'Ảnh', cellAlign: 'center', width: '110px' },
   { key: 'content', label: 'Khách / mô tả', cellAlign: 'left' },
   { key: 'status', label: 'Trạng thái', cellAlign: 'center', width: '140px' },
-  { key: 'sortOrder', label: 'Thứ tự', cellAlign: 'center', width: '100px' },
   { key: 'actions', label: 'Hành động', cellAlign: 'center', width: '120px' },
 ] as const
-const actionItems = [
-  { key: 'edit', label: 'Sửa' },
-  { key: 'delete', label: 'Xóa' },
-]
+const STATUS_LABELS: Record<string, string> = { ACTIVE: 'Hoạt động', INACTIVE: 'Tạm ẩn' }
+const { sortBusy, sortHint, handleMove } = useRowOrdering({
+  rows,
+  total,
+  filtered,
+  move: customerFeedbackApi.move,
+  reload: () => load({ silent: true }),
+})
+
+function statusLabel(status: string) {
+  return STATUS_LABELS[status] || status
+}
 
 function badgeClass(status: string) {
   return status === 'ACTIVE'
@@ -193,7 +206,6 @@ function fill(row?: CustomerFeedback) {
     fileId: row?.fileId || '',
     customerName: row?.customerName || '',
     description: row?.description || '',
-    sortOrder: row?.sortOrder ?? nextSortOrder(),
     status: row?.status || 'ACTIVE',
   })
   // Ảnh đang lưu; reset ô upload để không còn hiện ảnh vừa chọn ở lần mở trước.
@@ -201,11 +213,6 @@ function fill(row?: CustomerFeedback) {
   uploaded.value = null
   formError.value = ''
   imageError.value = ''
-}
-
-// Ảnh mới mặc định nằm cuối danh sách đang xem.
-function nextSortOrder() {
-  return rows.value.reduce((max, row) => Math.max(max, row.sortOrder), 0) + 10
 }
 
 function assignImage(file: UploadedFile) {
@@ -219,25 +226,24 @@ function openCreate() {
   fill()
 }
 
-function handleRowAction(key: string, row: CustomerFeedback) {
-  if (key === 'edit') {
-    editing.value = row
-    fill(row)
-    return
-  }
-  if (key === 'delete') deleting.value = row
+function openEdit(row: CustomerFeedback) {
+  editing.value = row
+  fill(row)
 }
 
-async function load() {
-  loading.value = true
+async function load(options: { silent?: boolean } = {}) {
+  // Tải lại sau khi kéo thả thì không bật "Đang tải..." để bảng không giật.
+  if (!options.silent) loading.value = true
   error.value = ''
+  const params = { ...query }
   try {
-    const data = await customerFeedbackApi.adminList(query)
+    const data = await customerFeedbackApi.adminList(params)
     rows.value = data.items
     total.value = data.total
     totalPages.value = data.totalPages
     query.page = data.page || query.page
     query.limit = data.limit || query.limit
+    filtered.value = Boolean(params.status)
   } catch (e) {
     error.value = getErrorMessage(e)
   } finally {
@@ -269,7 +275,6 @@ async function save() {
       fileId: form.fileId,
       customerName: form.customerName.trim() || null,
       description: form.description.trim() || null,
-      sortOrder: Number(form.sortOrder) || 0,
       status: form.status,
     }
     if (editing.value === 'new') await customerFeedbackApi.create(payload)

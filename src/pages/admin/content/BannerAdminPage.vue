@@ -3,11 +3,12 @@
     v-model:keyword="query.keyword"
     v-model:status="query.status"
     title="Quản lý landing banner"
-    description="Banner hiển thị ở trang chủ, có thể lên lịch hiển thị theo ngày bắt đầu và kết thúc."
+    description="Banner hiển thị ở trang chủ theo đúng thứ tự trong bảng, có thể lên lịch theo ngày bắt đầu và kết thúc. Kéo biểu tượng ở đầu dòng (hoặc dùng phím mũi tên lên, xuống) để đổi thứ tự."
+    create-label="Thêm banner"
     :loading="loading"
     :error="error || masterError"
     :show-modal="Boolean(editing)"
-    :modal-title="editing === 'new' ? 'Tạo banner' : 'Cập nhật banner'"
+    :modal-title="editing === 'new' ? 'Thêm banner' : 'Cập nhật banner'"
     :confirm-open="Boolean(deleting)"
     :confirm-text="`Xóa banner ${deleting?.title || ''}?`"
     @create="openCreate"
@@ -19,14 +20,17 @@
   >
     <template #form>
       <UiForm as="form" class="grid gap-3 md:grid-cols-3" @submit.prevent="save">
-        <UiInput v-model="form.title" placeholder="Title" required label="Tiêu đề" />
-        <UiInput v-model="form.subtitle" placeholder="Subtitle" label="Tiêu đề phụ" />
+        <UiInput v-model="form.title" placeholder="Tiêu đề banner" required label="Tiêu đề" />
+        <UiInput
+          v-model="form.subtitle"
+          placeholder="Dòng chữ nhỏ dưới tiêu đề"
+          label="Tiêu đề phụ"
+        />
         <UiSelect v-model="form.status" label="Trạng thái">
           <option v-for="status in commonStatuses" :key="status.value" :value="status.value">
             {{ status.label }}
           </option>
         </UiSelect>
-        <UiInput v-model.number="form.sortOrder" placeholder="Sort" label="Sort" />
         <UiInput v-model="form.startsAt" type="datetime-local" label="Bắt đầu" />
         <UiInput v-model="form.endsAt" type="datetime-local" label="Kết thúc" />
         <div class="md:col-span-3 md:grid md:grid-cols-2 md:gap-3">
@@ -98,11 +102,14 @@
         </div>
         <div class="flex justify-end gap-2 md:col-span-3">
           <UiButton native-type="button" variant="secondary" @click="editing = null">
-            Cancel </UiButton
-          ><UiButton native-type="submit" variant="dark"> Save </UiButton>
+            Hủy
+          </UiButton>
+          <UiButton native-type="submit" variant="dark">Lưu</UiButton>
         </div>
       </UiForm>
     </template>
+    <p v-if="sortHint" class="text-sm text-slate-500">{{ sortHint }}</p>
+
     <UiTable
       :columns="columns"
       :rows="rows"
@@ -113,6 +120,11 @@
       row-key="id"
       min-width="min-w-[880px]"
       empty-text="Không có banner."
+      sortable
+      :sort-disabled="Boolean(sortHint)"
+      :sort-busy="sortBusy"
+      :sort-handle-label="(row) => `banner ${row.title}`"
+      @move="handleMove"
     >
       <template #cell-title="{ row }">
         <span class="font-black text-slate-950">{{ row.title }}</span>
@@ -139,18 +151,10 @@
         <span v-else class="text-xs text-slate-400">Tự cắt</span>
       </template>
       <template #cell-status="{ row }">
-        <span :class="badgeClass(row.status)">{{ row.status }}</span>
+        <span :class="badgeClass(row.status)">{{ statusLabel(row.status) }}</span>
       </template>
       <template #cell-actions="{ row }">
-        <UiDropdown
-          :items="actionItems"
-          placement="right"
-          @select="(key) => handleRowAction(key, row)"
-        >
-          <template #trigger>
-            <UiButton variant="ghost">Thao tác</UiButton>
-          </template>
-        </UiDropdown>
+        <RowActions :name="row.title || undefined" @edit="openEdit(row)" @delete="deleting = row" />
       </template>
     </UiTable>
 
@@ -166,15 +170,8 @@
 </template>
 
 <script setup lang="ts">
-import {
-  UiButton,
-  UiDropdown,
-  UiForm,
-  UiInput,
-  UiPagination,
-  UiSelect,
-  UiTable,
-} from '@/components/ui'
+import RowActions from '@/components/admin/RowActions.vue'
+import { UiButton, UiForm, UiInput, UiPagination, UiSelect, UiTable } from '@/components/ui'
 import { computed, onMounted, reactive, ref } from 'vue'
 import CrudShell from '@/pages/admin/CrudShell.vue'
 import FileUpload from '@/components/common/FileUpload.vue'
@@ -183,6 +180,7 @@ import { bannerApi } from '@/modules/content/banner/api'
 import { getErrorMessage } from '@/modules/shared/hooks'
 import { useMasterData } from '@/modules/shared/master-data/hooks'
 import { resolveFileUrl } from '@/lib/fileUrl'
+import { useRowOrdering } from '@/lib/ordering'
 import { toBackendDateTime, toDateTimeLocalInput } from '@/lib/dateTime'
 import type { LandingBanner, LandingBannerPayload } from '@/modules/content/banner/types'
 import type { UploadedFile } from '@/services/file.service'
@@ -201,8 +199,12 @@ const desktopPreviewUrl = ref('')
 const mobilePreviewUrl = ref('')
 const total = ref(0)
 const totalPages = ref(0)
-const query = reactive({ keyword: '', status: '', page: pageQuery.value(), limit: 50 })
+// Kéo thả sắp xếp cần toàn bộ danh sách trên một trang: tải tối đa 100 dòng (giới hạn của BE).
+const query = reactive({ keyword: '', status: '', page: pageQuery.value(), limit: 100 })
 const page = computed(() => Number(query.page || 1))
+// Bộ lọc đã áp cho lần tải gần nhất (không phải nội dung đang gõ trong ô tìm kiếm).
+const filtered = ref(false)
+// Không gửi sortOrder: tạo mới thì BE xếp cuối, cập nhật thì giữ nguyên thứ tự.
 const form = reactive<LandingBannerPayload>({
   title: '',
   subtitle: '',
@@ -211,7 +213,6 @@ const form = reactive<LandingBannerPayload>({
   fileId: '',
   mobileFileId: '',
   status: 'ACTIVE',
-  sortOrder: 0,
   startsAt: '',
   endsAt: '',
 })
@@ -219,8 +220,8 @@ const { data: masterData, error: masterError, load: loadMasterData } = useMaster
 const commonStatuses = computed(
   () =>
     masterData.value?.commonStatuses || [
-      { value: 'ACTIVE', label: 'ACTIVE' },
-      { value: 'INACTIVE', label: 'INACTIVE' },
+      { value: 'ACTIVE', label: 'Hoạt động' },
+      { value: 'INACTIVE', label: 'Tạm ẩn' },
     ],
 )
 const columns = [
@@ -228,14 +229,19 @@ const columns = [
   { key: 'preview', label: 'Ảnh', cellAlign: 'center', width: '130px' },
   { key: 'mobilePreview', label: 'Ảnh mobile', cellAlign: 'center', width: '120px' },
   { key: 'status', label: 'Trạng thái', cellAlign: 'center', width: '140px' },
-  { key: 'sortOrder', label: 'Thứ tự', cellAlign: 'center', width: '120px' },
   { key: 'actions', label: 'Hành động', cellAlign: 'center', width: '120px' },
 ] as const
-const actionItems = [
-  { key: 'edit', label: 'Edit' },
-  { key: 'delete', label: 'Delete' },
-]
+const { sortBusy, sortHint, handleMove } = useRowOrdering({
+  rows,
+  total,
+  filtered,
+  move: bannerApi.move,
+  reload: () => load({ silent: true }),
+})
 
+function statusLabel(status: string) {
+  return commonStatuses.value.find((item) => item.value === status)?.label || status
+}
 function badgeClass(status: string) {
   return status === 'ACTIVE'
     ? 'rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700'
@@ -250,7 +256,6 @@ function fill(r?: LandingBanner) {
     fileId: r?.fileId || '',
     mobileFileId: r?.mobileFileId || '',
     status: r?.status || 'ACTIVE',
-    sortOrder: r?.sortOrder || 0,
     startsAt: toDateTimeLocalInput(r?.startsAt),
     endsAt: toDateTimeLocalInput(r?.endsAt),
   })
@@ -277,23 +282,19 @@ function openEdit(r: LandingBanner) {
   editing.value = r
   fill(r)
 }
-function handleRowAction(key: string, row: LandingBanner) {
-  if (key === 'edit') {
-    openEdit(row)
-    return
-  }
-  if (key === 'delete') deleting.value = row
-}
-async function load() {
-  loading.value = true
+async function load(options: { silent?: boolean } = {}) {
+  // Tải lại sau khi kéo thả thì không bật "Đang tải..." để bảng không giật.
+  if (!options.silent) loading.value = true
   error.value = ''
+  const params = { ...query }
   try {
-    const data = await bannerApi.adminList(query)
+    const data = await bannerApi.adminList(params)
     rows.value = data.items
     total.value = data.total
     totalPages.value = data.totalPages
     query.page = data.page || query.page
     query.limit = data.limit || query.limit
+    filtered.value = Boolean(params.keyword.trim() || params.status)
   } catch (e) {
     error.value = getErrorMessage(e)
   } finally {
