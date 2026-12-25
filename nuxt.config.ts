@@ -108,8 +108,11 @@ export default defineNuxtConfig({
         const baseURL = (dir?.baseURL || '').replace(/\/+$/, '')
         if (!dir?.maxAge || !baseURL.startsWith('/_nuxt')) continue
         dir.fallthrough = true
-        const rule = routeRules[`${baseURL}/**`]
-        routeRules[`${baseURL}/**`] = {
+        // `:file` chỉ khớp file nằm trực tiếp trong thư mục. Với `/**`, file ở thư mục con
+        // (/_nuxt/builds/latest.json) khớp cả rule của thư mục cha và Cloudflare nối các giá trị
+        // Cache-Control lại với nhau ("max-age=31536000, ..., max-age=1").
+        const rule = routeRules[`${baseURL}/:file`]
+        routeRules[`${baseURL}/:file`] = {
           ...rule,
           headers: {
             'cache-control': `public, max-age=${dir.maxAge}, immutable`,
