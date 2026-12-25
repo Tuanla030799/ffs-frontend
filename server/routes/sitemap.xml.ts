@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3'
 import { publicSiteUrl } from '../../src/lib/seo'
+import { apiBaseUrl } from '../utils/apiBase'
 
 type SitemapEntry = { path: string; lastmod?: string; images?: string[] }
 type ApiList<T> = { data?: { items?: T[]; totalPages?: number } }
@@ -15,12 +16,6 @@ type SlugRow = {
 const PAGE_SIZE = 100
 const MAX_PAGES = 50
 const STATIC_PATHS = ['/', '/products', '/collections', '/brands', '/blogs', '/about', '/faq']
-
-function apiBaseUrl(event: H3Event) {
-  const configured = String(useRuntimeConfig(event).public.apiBaseUrl || '/api').replace(/\/+$/, '')
-  if (/^https?:\/\//i.test(configured)) return configured
-  return `${getRequestURL(event).origin}${configured.startsWith('/') ? '' : '/'}${configured}`
-}
 
 async function fetchAll(baseUrl: string, path: string) {
   const rows: SlugRow[] = []

@@ -4,6 +4,7 @@ import axios, {
   type AxiosRequestConfig,
   type InternalAxiosRequestConfig,
 } from 'axios'
+import { affectsPublicPages, scheduleEdgeCachePurge } from '@/lib/edgeCachePurge'
 import { buildSearchParams } from '@/lib/http/queryParams'
 import { env } from '@/config/env'
 import { useAppStore } from '@/stores/app'
@@ -168,7 +169,13 @@ function createHttpClient(config?: AxiosRequestConfig): AxiosInstance {
 
   client.interceptors.response.use(
     (response) => {
-      finishTrackedRequest(response.config as RetryableConfig)
+      const config = response.config as RetryableConfig
+      // Admin lưu thành công: xoá cache HTML ở edge để khách thấy dữ liệu mới
+      // (`_requestKind` chỉ có ở client).
+      if (config._requestKind === 'mutation' && affectsPublicPages(config.url)) {
+        scheduleEdgeCachePurge()
+      }
+      finishTrackedRequest(config)
       return response
     },
     async (error: AxiosError) => {

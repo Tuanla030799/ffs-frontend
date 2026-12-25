@@ -6,7 +6,14 @@
       <SidebarNav />
     </div>
     <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <Topbar class="shrink-0" :title="pageTitle" :description="pageDescription" @logout="logout" />
+      <Topbar
+        class="shrink-0"
+        :title="pageTitle"
+        :description="pageDescription"
+        :clearing-cache="clearingCache"
+        @clear-cache="clearCache"
+        @logout="logout"
+      />
 
       <nav
         class="shrink-0 border-b border-slate-200 bg-white p-2 lg:hidden"
@@ -37,18 +44,22 @@
 
 <script setup lang="ts">
 import { useHead } from '#imports'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import SidebarNav from '@/components/admin/SidebarNav.vue'
 import Topbar from '@/components/admin/Topbar.vue'
 import { useAppStore } from '@/stores/app'
 import { adminNavItems, findAdminNavItem, isAdminNavActive } from '@/config/adminNav'
 import { provideUiDensity } from '@/components/ui/density'
 import { adminAuthService } from '@/services/admin/auth.service'
+import { useToast } from '@/composables/useToast'
+import { purgeEdgeCacheNow } from '@/lib/edgeCachePurge'
+import { refreshAccessToken } from '@/lib/http/httpClient'
 import { cn } from '@/utils/cn'
 
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
+const toast = useToast()
 
 // data-area="admin" trên <html>: token bo góc/bóng riêng cho admin trong src/style.css (đặt trên
 // <html> vì modal/dropdown được teleport ra body). Bỏ layout này thì thuộc tính tự gỡ.
@@ -74,6 +85,34 @@ function quickLinkClass(to: string) {
       ? 'border-slate-950 bg-slate-950 text-white'
       : 'border-slate-200 bg-white text-slate-700',
   )
+}
+
+const clearingCache = ref(false)
+
+// Xoá thủ công cache HTML ở edge, dùng khi dữ liệu đổi mà không qua trang admin hoặc lần xoá tự
+// động sau khi lưu bị lỗi.
+async function clearCache() {
+  if (clearingCache.value) return
+  clearingCache.value = true
+  try {
+    let result = await purgeEdgeCacheNow()
+    if (result === 'unauthorized') {
+      // Access token hết hạn khi để trang mở lâu: làm mới rồi thử lại một lần.
+      const refreshed = await refreshAccessToken().catch(() => '')
+      if (refreshed) result = await purgeEdgeCacheNow()
+    }
+    if (result === 'purged') {
+      toast.push('Khách sẽ thấy nội dung mới ở lần tải trang tiếp theo.', 'success', 'Đã xoá cache')
+    } else if (result === 'unsupported') {
+      toast.push('Môi trường này không lưu sẵn trang nên không cần xoá cache.', 'info')
+    } else if (result === 'unauthorized') {
+      toast.push('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại rồi thử lại.', 'error')
+    } else {
+      toast.push('Không xoá được cache trang. Vui lòng thử lại sau.', 'error')
+    }
+  } finally {
+    clearingCache.value = false
+  }
 }
 
 async function logout() {

@@ -15,7 +15,18 @@
   "observability": {
     "enabled": true,
   },
-  // Giữ URL *.workers.dev để kiểm thử trước khi gắn custom domain.
-  "workers_dev": true,
+  // Workers Cache: Cloudflare trả HTML đã cache trước khi gọi Worker (không tốn CPU). TTL do
+  // server/plugins/edge-cache.ts đặt qua header; trang admin gọi POST /_cache/purge sau mỗi lần
+  // lưu. Worker không tự đọc được `cache.enabled` nên hai khối dưới phải đổi cùng nhau: tắt cache
+  // thì đặt WORKERS_CACHE_ENABLED thành "false".
+  "cache": {
+    "enabled": true,
+  },
+  "vars": {
+    "WORKERS_CACHE_ENABLED": "true",
+  },
+  // Tắt URL *.workers.dev chính: nó là bản sao công khai của site và không có cache.
+  // Kiểm thử trước khi lên production bằng preview URL của từng version.
+  "workers_dev": false,
   "preview_urls": true,
 }

@@ -95,6 +95,30 @@ export default defineNuxtConfig({
       headers: { 'x-robots-tag': 'noindex, nofollow' },
     },
   },
+  hooks: {
+    // Workers: file /_nuxt không tồn tại (chunk của bản build trước) mặc định được trả thẳng từ
+    // binding ASSETS kèm header `immutable` 1 năm của cả thư mục, nên trình duyệt nhớ lỗi 404 đó
+    // rất lâu. `fallthrough` đưa các request này vào Nitro để server/plugins/edge-cache.ts trả
+    // 404 không cache. Nitro chỉ tự gắn header cache cho thư mục không fallthrough nên phải khai
+    // báo lại header ở đây; file có thật vẫn do Cloudflare trả trực tiếp, không qua Worker.
+    'nitro:config'(nitroConfig) {
+      if (!isCloudflareBuild) return
+      const routeRules = (nitroConfig.routeRules ||= {})
+      for (const dir of nitroConfig.publicAssets || []) {
+        const baseURL = (dir?.baseURL || '').replace(/\/+$/, '')
+        if (!dir?.maxAge || !baseURL.startsWith('/_nuxt')) continue
+        dir.fallthrough = true
+        const rule = routeRules[`${baseURL}/**`]
+        routeRules[`${baseURL}/**`] = {
+          ...rule,
+          headers: {
+            'cache-control': `public, max-age=${dir.maxAge}, immutable`,
+            ...rule?.headers,
+          },
+        }
+      }
+    },
+  },
   nitro: {
     // Chỉ có tác dụng khi build với preset Cloudflare; build Node bỏ qua khối này.
     cloudflare: {
