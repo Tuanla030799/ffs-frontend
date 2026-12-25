@@ -15,7 +15,16 @@ type SlugRow = {
 // BE giới hạn limit tối đa 100.
 const PAGE_SIZE = 100
 const MAX_PAGES = 50
-const STATIC_PATHS = ['/', '/products', '/collections', '/brands', '/blogs', '/about', '/faq']
+const STATIC_PATHS = [
+  '/',
+  '/products',
+  '/collections',
+  '/brands',
+  '/blogs',
+  '/about',
+  '/faq',
+  '/chinh-sach-bao-mat',
+]
 
 async function fetchAll(baseUrl: string, path: string) {
   const rows: SlugRow[] = []

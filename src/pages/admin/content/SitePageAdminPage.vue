@@ -28,6 +28,10 @@
       </template>
       <template #cell-updatedAt="{ row }">
         <span v-if="row.updatedAt">{{ formatLocalDateTime(row.updatedAt) }}</span>
+        <!-- Chưa ai lưu nhưng BE có sẵn nội dung mặc định (trang chính sách bảo mật). -->
+        <span v-else-if="row.contentHtml" class="text-xs font-bold text-slate-600">
+          Đang dùng bản mặc định
+        </span>
         <span v-else class="text-xs font-bold text-amber-700">Chưa có nội dung</span>
       </template>
       <template #cell-actions="{ row }">

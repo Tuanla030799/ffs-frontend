@@ -6,7 +6,7 @@ const CACHEABLE_PATHS = [
   /^\/$/,
   /^\/(products|collections|brands|blogs)\/?$/,
   /^\/(products|collections|brands|blogs)\/[^/]+\/?$/,
-  /^\/(about|faq)\/?$/,
+  /^\/(about|faq|chinh-sach-bao-mat)\/?$/,
 ]
 
 export function isCacheablePath(pathname: string) {

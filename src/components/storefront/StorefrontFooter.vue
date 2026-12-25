@@ -37,6 +37,9 @@
           <RouterLink class="text-black/60 no-underline hover:text-black" to="/about#lien-he">
             Liên hệ
           </RouterLink>
+          <RouterLink class="text-black/60 no-underline hover:text-black" to="/chinh-sach-bao-mat">
+            Chính sách bảo mật
+          </RouterLink>
         </nav>
       </div>
     </div>

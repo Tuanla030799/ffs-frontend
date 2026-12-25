@@ -7,6 +7,10 @@ export const SITE_PAGE_META: Record<SitePageKey, { placement: string; usesSummar
     placement: 'Tab "Cách mua hàng và hình thức vận chuyển" trên mọi trang sản phẩm',
     usesSummary: false,
   },
+  'privacy-policy': {
+    placement: 'Trang /chinh-sach-bao-mat (link ở chân trang)',
+    usesSummary: true,
+  },
 }
 
 export function sitePageMeta(key: string) {
