@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import {
   CircleHelp,
+  DatabaseBackup,
   FileText,
   FolderTree,
   Image,
@@ -62,6 +63,7 @@ export const adminNavGroups: AdminNavGroup[] = [
     label: 'Hệ thống',
     items: [
       { label: 'Tài khoản quản trị', to: '/admin/users', icon: ShieldCheck },
+      { label: 'Sao lưu dữ liệu', to: '/admin/backups', icon: DatabaseBackup },
       { label: 'Nhật ký backend', to: '/admin/logs', icon: ScrollText },
     ],
   },

@@ -59,6 +59,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   CUSTOMER_NOT_FOUND: 'Không tìm thấy khách hàng.',
   PHONE_ALREADY_EXISTS: 'Số điện thoại đã được sử dụng.',
   ORDER_NOT_FOUND: 'Không tìm thấy đơn hàng.',
+  BACKUP_IN_PROGRESS: 'Đang có một lượt sao lưu khác chạy, vui lòng chờ tải xong rồi thử lại.',
   COUPON_CODE_ALREADY_EXISTS: 'Mã giảm giá đã tồn tại.',
 }
 
