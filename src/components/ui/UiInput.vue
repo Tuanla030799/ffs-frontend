@@ -26,6 +26,7 @@
 <script setup lang="ts">
 import { computed, nextTick } from 'vue'
 import { cn } from '@/utils/cn'
+import { fieldSizeClass, useUiDensity } from './density'
 
 defineOptions({ inheritAttrs: false })
 
@@ -80,9 +81,14 @@ const displayValue = computed(() => {
   return Number.isFinite(numericValue) ? currencyFormatter.format(numericValue) : ''
 })
 
+// Mặc định ('default') ghép lại đúng chuỗi class cũ; chỉ admin (compact) mới đổi kích thước ô.
+const density = useUiDensity()
+
 const classes = computed(() =>
   cn(
-    'min-w-0 w-full rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-4 py-3 text-sm text-[var(--ui-text)] outline-none transition placeholder:text-[var(--ui-text-soft)] focus:border-[var(--ui-primary)] focus:ring-4 focus:ring-[var(--ui-primary-ring)] disabled:cursor-not-allowed disabled:bg-[var(--ui-surface-soft)]',
+    'min-w-0 w-full rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)]',
+    fieldSizeClass(density),
+    'text-sm text-[var(--ui-text)] outline-none transition placeholder:text-[var(--ui-text-soft)] focus:border-[var(--ui-primary)] focus:ring-4 focus:ring-[var(--ui-primary-ring)] disabled:cursor-not-allowed disabled:bg-[var(--ui-surface-soft)]',
   ),
 )
 

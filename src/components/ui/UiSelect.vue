@@ -37,6 +37,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { cn } from '@/utils/cn'
+import { fieldSizeClass, useUiDensity } from './density'
 
 type SelectOption = { label: string; value: string | number | null }
 
@@ -67,9 +68,14 @@ const emit = defineEmits<{
   'update:modelValue': [value: string]
 }>()
 
+// Mặc định ('default') ghép lại đúng chuỗi class cũ; chỉ admin (compact) mới đổi kích thước ô.
+const density = useUiDensity()
+
 const classes = computed(() =>
   cn(
-    'ui-select peer min-w-0 w-full appearance-none rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-4 py-3 pr-10 text-sm text-[var(--ui-text)] outline-none transition focus:border-[var(--ui-primary)] focus:ring-4 focus:ring-[var(--ui-primary-ring)] disabled:cursor-not-allowed disabled:bg-[var(--ui-surface-soft)]',
+    'ui-select peer min-w-0 w-full appearance-none rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)]',
+    fieldSizeClass(density),
+    'pr-10 text-sm text-[var(--ui-text)] outline-none transition focus:border-[var(--ui-primary)] focus:ring-4 focus:ring-[var(--ui-primary-ring)] disabled:cursor-not-allowed disabled:bg-[var(--ui-surface-soft)]',
   ),
 )
 

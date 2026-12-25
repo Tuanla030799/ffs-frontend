@@ -2,14 +2,14 @@
   <CrudShell
     v-model:keyword="query.keyword"
     v-model:status="query.status"
-    title="Quản lý blogs"
-    description="Bài viết, hướng dẫn chọn giày và nội dung editorial."
+    title="Quản lý bài viết"
+    description="Bài viết, hướng dẫn chọn giày và nội dung biên tập."
     :loading="loading"
     :error="error"
     :status-options="['DRAFT', 'ACTIVE', 'INACTIVE']"
     :show-modal="false"
     :confirm-open="Boolean(deleting)"
-    :confirm-text="`Xóa blog ${deleting?.title || ''}?`"
+    :confirm-text="`Xóa bài viết ${deleting?.title || ''}? Thao tác này không thể hoàn tác.`"
     @create="openCreate"
     @reload="load"
     @search="search"
@@ -28,7 +28,7 @@
       striped
       row-key="id"
       min-width="min-w-[920px]"
-      empty-text="Không có blog."
+      empty-text="Không có bài viết."
     >
       <template #cell-title="{ row }">
         <span class="font-black text-slate-950">{{ row.title }}</span>
@@ -42,20 +42,12 @@
         /><span v-else>-</span>
       </template>
       <template #cell-status="{ row }">
-        <span :class="badgeClass(row.status)">{{ row.status }}</span>
+        <span :class="badgeClass(row.status)">{{ statusLabel(row.status) }}</span>
       </template>
       <template #cell-publishedAt="{ row }">{{ formatLocalDateTime(row.publishedAt) }}</template>
       <template #cell-createdAt="{ row }">{{ formatLocalDateTime(row.createdAt) }}</template>
       <template #cell-actions="{ row }">
-        <UiDropdown
-          :items="actionItems"
-          placement="right"
-          @select="(key) => handleRowAction(key, row)"
-        >
-          <template #trigger>
-            <UiButton variant="ghost">Thao tác</UiButton>
-          </template>
-        </UiDropdown>
+        <RowActions :name="row.title" @edit="openEdit(row.id)" @delete="deleting = row" />
       </template>
     </UiTable>
 
@@ -74,7 +66,9 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import CrudShell from '@/pages/admin/CrudShell.vue'
-import { UiButton, UiDropdown, UiPagination, UiTable } from '@/components/ui'
+import { UiPagination, UiTable } from '@/components/ui'
+import RowActions from '@/components/admin/RowActions.vue'
+import { statusLabel } from '@/components/admin/statusLabels'
 import { usePageQuery } from '@/composables/usePageQuery'
 import { blogApi } from '@/modules/content/blog/api'
 import { getErrorMessage } from '@/modules/shared/hooks'
@@ -100,13 +94,8 @@ const columns = [
   { key: 'status', label: 'Trạng thái', cellAlign: 'center', width: '140px' },
   { key: 'publishedAt', label: 'Đã xuất bản', cellAlign: 'center', width: '180px' },
   { key: 'createdAt', label: 'Ngày tạo', cellAlign: 'center', width: '180px' },
-  { key: 'actions', label: 'Actions', cellAlign: 'center', width: '120px' },
+  { key: 'actions', label: 'Thao tác', cellAlign: 'center', width: '120px' },
 ] as const
-const actionItems = [
-  { key: 'edit', label: 'Edit' },
-  { key: 'delete', label: 'Delete' },
-]
-
 function badgeClass(status: string) {
   if (status === 'ACTIVE')
     return 'rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700'
@@ -122,13 +111,6 @@ function openCreate() {
 }
 function openEdit(id: string) {
   void router.push({ name: 'admin-blog-edit', params: { id } })
-}
-function handleRowAction(key: string, row: Blog) {
-  if (key === 'edit') {
-    openEdit(row.id)
-    return
-  }
-  if (key === 'delete') deleting.value = row
 }
 async function load() {
   loading.value = true
@@ -161,7 +143,7 @@ async function confirmRemove() {
   if (!deleting.value) return
   try {
     await blogApi.remove(deleting.value.id)
-    notice.value = 'Xóa blog thành công.'
+    notice.value = 'Xóa bài viết thành công.'
     deleting.value = null
     await load()
   } catch (e) {

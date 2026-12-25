@@ -5,12 +5,13 @@
       class="w-full max-w-md rounded-[2rem] bg-white p-8 shadow-2xl"
       @submit.prevent="submit"
     >
-      <h1 class="text-3xl font-black">Admin login</h1>
-      <p class="mt-2 text-slate-500">Đăng nhập bằng API admin auth.</p>
+      <h1 class="text-3xl font-black">Đăng nhập quản trị</h1>
+      <p class="mt-2 text-slate-500">Đăng nhập để vào trang quản trị.</p>
       <div class="mt-6 space-y-4">
         <UiInput
           v-model="email"
-          class="w-full rounded-xl border p-3"
+          class="w-full"
+          autocomplete="username"
           placeholder="Email"
           label="Email"
         />
@@ -18,13 +19,14 @@
         <UiInput
           v-model="password"
           type="password"
-          class="round e d-xl w-full border p-3"
-          placeholder="Password"
-          label="Password"
+          class="w-full"
+          autocomplete="current-password"
+          placeholder="Mật khẩu"
+          label="Mật khẩu"
         />
 
         <UiButton native-type="submit" variant="dark" block :disabled="loading">
-          {{ loading ? 'Đang login...' : 'Login' }}
+          {{ loading ? 'Đang đăng nhập...' : 'Đăng nhập' }}
         </UiButton>
         <p v-if="error" class="text-sm font-semibold text-red-600">
           {{ error }}

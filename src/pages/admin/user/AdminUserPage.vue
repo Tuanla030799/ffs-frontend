@@ -2,14 +2,14 @@
   <CrudShell
     v-model:keyword="query.keyword"
     v-model:status="query.status"
-    title="Quản lý admin users"
-    description="Tài khoản quản trị, role và trạng thái truy cập."
+    title="Quản lý tài khoản quản trị"
+    description="Tài khoản quản trị, vai trò và trạng thái truy cập."
     :loading="loading"
     :error="error"
     :show-modal="Boolean(editing)"
-    :modal-title="editing === 'new' ? 'Tạo admin user' : 'Cập nhật admin user'"
+    :modal-title="editing === 'new' ? 'Thêm tài khoản' : 'Cập nhật tài khoản'"
     :confirm-open="Boolean(deleting)"
-    :confirm-text="`Xóa admin user ${deleting?.email || ''}?`"
+    :confirm-text="`Xóa tài khoản ${deleting?.email || ''}? Thao tác này không thể hoàn tác.`"
     @create="openCreate"
     @reload="load"
     @search="search"
@@ -19,26 +19,27 @@
   >
     <template #form>
       <UiForm as="form" class="grid gap-3 md:grid-cols-3" @submit.prevent="save">
-        <UiInput v-model="form.name" placeholder="Name" required label="Name" />
+        <UiInput v-model="form.name" placeholder="Họ tên" required label="Họ tên" />
         <UiInput v-model="form.email" type="email" placeholder="Email" required label="Email" />
         <UiInput
           v-model="form.password"
           type="password"
-          placeholder="Password optional"
-          label="Password optional"
+          placeholder="Mật khẩu"
+          label="Mật khẩu (không bắt buộc)"
         />
-        <UiSelect v-model="form.role" label="Vai trò"
-          ><option>ADMIN</option>
-          <option>STAFF</option></UiSelect
-        >
-        <UiSelect v-model="form.status" label="Trạng thái"
-          ><option>ACTIVE</option>
-          <option>INACTIVE</option></UiSelect
-        >
+        <UiSelect v-model="form.role" label="Vai trò">
+          <option value="ADMIN">Quản trị viên</option>
+          <option value="STAFF">Nhân viên</option>
+        </UiSelect>
+        <UiSelect v-model="form.status" label="Trạng thái">
+          <option value="ACTIVE">Đang hoạt động</option>
+          <option value="INACTIVE">Ngừng hoạt động</option>
+        </UiSelect>
         <div class="flex justify-end gap-2 md:col-span-3">
-          <UiButton native-type="button" variant="secondary" @click="editing = null"
-            >Cancel</UiButton
-          ><UiButton native-type="submit" variant="dark">Save</UiButton>
+          <UiButton native-type="button" variant="secondary" @click="editing = null">
+            Hủy
+          </UiButton>
+          <UiButton native-type="submit" variant="dark">Lưu</UiButton>
         </div>
       </UiForm>
     </template>
@@ -51,25 +52,18 @@
       striped
       row-key="id"
       min-width="min-w-[760px]"
-      empty-text="Không có admin user."
+      empty-text="Không có tài khoản quản trị."
     >
       <template #cell-name="{ row }"
         ><span class="font-black text-slate-950">{{ row.name }}</span></template
       >
-      <template #cell-status="{ row }"
-        ><span :class="badgeClass(row.status)">{{ row.status }}</span></template
-      >
-      <template #cell-actions="{ row }"
-        ><UiDropdown
-          :items="actionItems"
-          placement="right"
-          @select="(key) => handleRowAction(key, row)"
-        >
-          <template #trigger>
-            <UiButton variant="ghost">Thao tác</UiButton>
-          </template>
-        </UiDropdown></template
-      >
+      <template #cell-role="{ row }">{{ roleLabel(row.role) }}</template>
+      <template #cell-status="{ row }">
+        <span :class="badgeClass(row.status)">{{ statusLabel(row.status) }}</span>
+      </template>
+      <template #cell-actions="{ row }">
+        <RowActions :name="row.email" @edit="openEdit(row)" @delete="deleting = row" />
+      </template>
     </UiTable>
 
     <UiPagination
@@ -84,7 +78,9 @@
 </template>
 
 <script setup lang="ts">
-import { UiButton, UiDropdown, UiForm, UiInput, UiPagination, UiSelect, UiTable } from '@/components/ui'
+import { UiButton, UiForm, UiInput, UiPagination, UiSelect, UiTable } from '@/components/ui'
+import RowActions from '@/components/admin/RowActions.vue'
+import { roleLabel, statusLabel } from '@/components/admin/statusLabels'
 import { computed, onMounted, reactive, ref } from 'vue'
 import CrudShell from '@/pages/admin/CrudShell.vue'
 import { usePageQuery } from '@/composables/usePageQuery'
@@ -110,17 +106,12 @@ const form = reactive<AdminUserPayload>({
   status: 'ACTIVE',
 })
 const columns = [
-  { key: 'name', label: 'Name', cellAlign: 'left', width: '200px' },
+  { key: 'name', label: 'Họ tên', cellAlign: 'left', width: '200px' },
   { key: 'email', label: 'Email', cellAlign: 'left', width: '240px' },
-  { key: 'role', label: 'Role', cellAlign: 'center', width: '120px' },
-  { key: 'status', label: 'Status', cellAlign: 'center', width: '130px' },
-  { key: 'actions', label: 'Actions', cellAlign: 'center', width: '120px' },
+  { key: 'role', label: 'Vai trò', cellAlign: 'center', width: '120px' },
+  { key: 'status', label: 'Trạng thái', cellAlign: 'center', width: '130px' },
+  { key: 'actions', label: 'Thao tác', cellAlign: 'center', width: '120px' },
 ] as const
-const actionItems = [
-  { key: 'edit', label: 'Edit' },
-  { key: 'delete', label: 'Delete' },
-]
-
 function badgeClass(status: string) {
   return status === 'ACTIVE'
     ? 'rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700'
@@ -142,13 +133,6 @@ function openCreate() {
 function openEdit(r: AdminUser) {
   editing.value = r
   fill(r)
-}
-function handleRowAction(key: string, row: AdminUser) {
-  if (key === 'edit') {
-    openEdit(row)
-    return
-  }
-  if (key === 'delete') deleting.value = row
 }
 async function load() {
   loading.value = true

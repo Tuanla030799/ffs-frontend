@@ -2,15 +2,15 @@
   <CrudShell
     v-model:keyword="query.keyword"
     v-model:status="query.status"
-    title="Quản lý order"
+    title="Quản lý đơn hàng"
     description="Theo dõi đơn hàng, cập nhật trạng thái, thanh toán và vận chuyển."
     :loading="loading"
     :error="error"
     :create-label="''"
     :status-options="[...ORDER_STATUSES]"
     :show-modal="Boolean(detail)"
-    :modal-title="detail ? `Order ${orderCode(detail.order)}` : ''"
-    modal-description="Chi tiết order, sản phẩm, thanh toán, vận chuyển và lịch sử trạng thái."
+    :modal-title="detail ? `Đơn hàng ${orderCode(detail.order)}` : ''"
+    modal-description="Chi tiết đơn hàng, sản phẩm, thanh toán, vận chuyển và lịch sử trạng thái."
     @reload="load"
     @search="search"
     @close="closeDetail"
@@ -26,7 +26,7 @@
                 {{ orderCode(detail.order) }}
               </h3>
               <span :class="badgeClass(detail.order.status)">
-                {{ detail.order.status }}
+                {{ statusLabel(detail.order.status) }}
               </span>
             </div>
             <p class="mt-1 text-sm text-slate-500">
@@ -44,7 +44,7 @@
               <OrderInfoRow label="Tên khách" :value="detail.order.customerName" />
               <OrderInfoRow label="Số điện thoại" :value="detail.order.customerPhone" />
               <OrderInfoRow label="Email" :value="detail.order.customerEmail" />
-              <OrderInfoRow label="Customer ID" :value="detail.order.customerId || ''" />
+              <OrderInfoRow label="Mã khách hàng" :value="detail.order.customerId || ''" />
             </div>
           </OrderSectionCard>
 
@@ -144,7 +144,7 @@
                 :loading="savingStatus"
                 @click="saveStatus(detail.order.id)"
               >
-                Update Status
+                Cập nhật trạng thái
               </UiButton>
             </div>
           </OrderSectionCard>
@@ -163,7 +163,11 @@
                 label="Trạng thái thanh toán"
                 :options="paymentOptions"
               />
-              <UiInput v-model="paymentForm.paidAt" type="datetime-local" label="Paid at" />
+              <UiInput
+                v-model="paymentForm.paidAt"
+                type="datetime-local"
+                label="Thời điểm thanh toán"
+              />
               <div class="flex items-center justify-between gap-3">
                 <span class="text-xs text-slate-500">
                   {{
@@ -177,7 +181,7 @@
                   :loading="savingPayment"
                   @click="savePayment(detail.order.id)"
                 >
-                  Save Payment
+                  Lưu thanh toán
                 </UiButton>
               </div>
             </div>
@@ -206,7 +210,7 @@
                 :loading="savingShipping"
                 @click="saveShipping(detail.order.id)"
               >
-                Save Shipping
+                Lưu vận chuyển
               </UiButton>
             </div>
           </OrderSectionCard>
@@ -227,13 +231,14 @@
               </div>
               <div>
                 <div class="font-semibold text-slate-950">
-                  {{ item.oldStatus || '-' }} → {{ item.newStatus || item.status || '-' }}
+                  {{ statusLabel(item.oldStatus) }} →
+                  {{ statusLabel(item.newStatus || item.status) }}
                 </div>
                 <p v-if="item.note" class="mt-1 text-slate-600">
                   {{ item.note }}
                 </p>
                 <p v-if="item.createdBy" class="mt-1 text-xs text-slate-400">
-                  By {{ item.createdBy }}
+                  Bởi {{ item.createdBy }}
                 </p>
               </div>
             </div>
@@ -251,7 +256,7 @@
       striped
       row-key="id"
       min-width="min-w-[960px]"
-      empty-text="Không có order."
+      empty-text="Không có đơn hàng."
     >
       <template #cell-code="{ row }">
         <span class="font-black text-slate-950">{{ orderCode(row) }}</span>
@@ -261,26 +266,25 @@
         <span class="text-slate-400">{{ row.customerPhone || '-' }}</span>
       </template>
       <template #cell-status="{ row }">
-        <span :class="badgeClass(row.status)">{{ row.status }}</span>
+        <span :class="badgeClass(row.status)">{{ statusLabel(row.status) }}</span>
       </template>
       <template #cell-payment="{ row }">
-        {{ row.paymentMethod || '-' }} / {{ row.paymentStatus || '-' }}
+        {{ row.paymentMethod || '-' }} / {{ paymentStatusLabel(row.paymentStatus) }}
       </template>
       <template #cell-shipping="{ row }">
-        {{ row.shippingMethod || '-' }} / {{ row.shippingStatus || '-' }}
+        {{ row.shippingMethod || '-' }} / {{ shippingStatusLabel(row.shippingStatus) }}
       </template>
       <template #cell-totalAmount="{ row }">{{ money(row.totalAmount) }}</template>
       <template #cell-createdAt="{ row }">{{ formatLocalDateTime(row.createdAt) }}</template>
       <template #cell-actions="{ row }">
-        <UiDropdown
-          :items="actionItems"
-          placement="right"
-          @select="(key) => handleRowAction(key, row)"
-        >
-          <template #trigger>
-            <UiButton variant="ghost" :loading="openingId === row.id">Thao tác</UiButton>
-          </template>
-        </UiDropdown>
+        <RowActions
+          :name="`đơn hàng ${orderCode(row)}`"
+          show-view
+          :show-edit="false"
+          :show-delete="false"
+          :view-loading="openingId === row.id"
+          @view="open(row.id)"
+        />
       </template>
     </UiTable>
 
@@ -300,7 +304,14 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import OrderInfoRow from '@/components/admin/order/OrderInfoRow.vue'
 import OrderMoneyRow from '@/components/admin/order/OrderMoneyRow.vue'
 import OrderSectionCard from '@/components/admin/order/OrderSectionCard.vue'
-import { UiButton, UiDropdown, UiInput, UiPagination, UiSelect, UiTable, UiTextarea } from '@/components/ui'
+import RowActions from '@/components/admin/RowActions.vue'
+import {
+  paymentStatusLabel,
+  shippingStatusLabel,
+  statusLabel,
+  toLabeledOptions,
+} from '@/components/admin/statusLabels'
+import { UiButton, UiInput, UiPagination, UiSelect, UiTable, UiTextarea } from '@/components/ui'
 import CrudShell from '@/pages/admin/CrudShell.vue'
 import { usePageQuery } from '@/composables/usePageQuery'
 import { useToast } from '@/composables/useToast'
@@ -344,9 +355,9 @@ const paymentForm = reactive({
 })
 const shippingForm = reactive({ shippingMethod: '', shippingStatus: 'PENDING', trackingCode: '' })
 
-const orderOptions = computed(() => toSelectOptions(ORDER_STATUSES))
-const paymentOptions = computed(() => toSelectOptions(PAYMENT_STATUSES))
-const shippingOptions = computed(() => toSelectOptions(SHIPPING_STATUSES))
+const orderOptions = computed(() => toLabeledOptions(ORDER_STATUSES))
+const paymentOptions = computed(() => toLabeledOptions(PAYMENT_STATUSES, paymentStatusLabel))
+const shippingOptions = computed(() => toLabeledOptions(SHIPPING_STATUSES, shippingStatusLabel))
 
 const columns = [
   { key: 'code', label: 'Mã đơn hàng', cellAlign: 'left', width: '180px' },
@@ -356,13 +367,8 @@ const columns = [
   { key: 'shipping', label: 'Vận chuyển', cellAlign: 'center', width: '170px' },
   { key: 'totalAmount', label: 'Tổng cộng', cellAlign: 'right', width: '140px' },
   { key: 'createdAt', label: 'Ngày tạo', cellAlign: 'center', width: '180px' },
-  { key: 'actions', label: 'Actions', cellAlign: 'center', width: '120px' },
+  { key: 'actions', label: 'Thao tác', cellAlign: 'center', width: '120px' },
 ] as const
-const actionItems = [{ key: 'detail', label: 'Detail' }]
-
-function toSelectOptions(values: readonly string[]) {
-  return values.map((value) => ({ label: value, value }))
-}
 
 function orderCode(order: Order) {
   return order.orderCode || order.id
@@ -448,10 +454,6 @@ async function open(id: string) {
   }
 }
 
-function handleRowAction(key: string, row: Order) {
-  if (key === 'detail') void open(row.id)
-}
-
 async function saveStatus(id: string) {
   if (!ORDER_STATUSES.includes(statusForm.status as (typeof ORDER_STATUSES)[number])) {
     toast.push('Trạng thái đơn không hợp lệ.', 'error', 'Không thể cập nhật')
@@ -482,7 +484,7 @@ async function savePayment(id: string) {
 
   const paidAt = paymentForm.paidAt ? toBackendDateTime(paymentForm.paidAt) : null
   if (paymentForm.paidAt && !paidAt) {
-    toast.push('Paid at không hợp lệ.', 'error', 'Không thể cập nhật')
+    toast.push('Thời điểm thanh toán không hợp lệ.', 'error', 'Không thể cập nhật')
     return
   }
 

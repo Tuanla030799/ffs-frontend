@@ -26,3 +26,5 @@ export { default as UiPagination } from './UiPagination.vue'
 export { default as UiSkeleton } from './UiSkeleton.vue'
 export { default as UiTable } from './UiTable.vue'
 export { default as UiTag } from './UiTag.vue'
+// UiCombobox và UiTooltip (Reka UI) cố ý không export ở đây: file này nằm trong gói JS mà mọi khách
+// của storefront đều tải. Admin import trực tiếp từ `@/components/ui/UiCombobox.vue`.

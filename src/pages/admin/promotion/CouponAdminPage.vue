@@ -2,14 +2,14 @@
   <CrudShell
     v-model:keyword="query.keyword"
     v-model:status="query.status"
-    title="Quản lý coupon"
-    description="Mã giảm giá percent/fixed, giới hạn thời gian và usage."
+    title="Quản lý mã giảm giá"
+    description="Mã giảm giá theo phần trăm hoặc số tiền cố định, giới hạn thời gian và số lượt dùng."
     :loading="loading"
     :error="error"
     :show-modal="Boolean(editing)"
-    :modal-title="editing === 'new' ? 'Tạo coupon' : 'Cập nhật coupon'"
+    :modal-title="editing === 'new' ? 'Thêm mã giảm giá' : 'Cập nhật mã giảm giá'"
     :confirm-open="Boolean(deleting)"
-    :confirm-text="`Xóa coupon ${deleting?.code || ''}?`"
+    :confirm-text="`Xóa mã giảm giá ${deleting?.code || ''}? Thao tác này không thể hoàn tác.`"
     @create="openCreate"
     @reload="load"
     @search="search"
@@ -19,34 +19,43 @@
   >
     <template #form>
       <UiForm as="form" class="grid gap-3 md:grid-cols-3" @submit.prevent="save">
-        <UiInput v-model="form.code" placeholder="Code" required label="Code" />
-        <UiInput v-model="form.name" placeholder="Name" required label="Name" />
-        <UiSelect v-model="form.discountType" label="Loại giảm giá"
-          ><option>PERCENT</option>
-          <option>FIXED</option></UiSelect
-        >
+        <UiInput v-model="form.code" placeholder="VD: SALE10" required label="Mã giảm giá" />
+        <UiInput v-model="form.name" placeholder="Tên chương trình" required label="Tên" />
+        <UiSelect v-model="form.discountType" label="Loại giảm giá">
+          <option value="PERCENT">Phần trăm (%)</option>
+          <option value="FIXED">Số tiền cố định</option>
+        </UiSelect>
         <UiInput
           v-model.number="form.discountValue"
-          placeholder="Discount value"
-          label="Discount value"
+          placeholder="VD: 10 hoặc 50000"
+          label="Giá trị giảm"
         />
         <UiInput
           v-model.number="form.maxDiscount"
-          placeholder="Max discount"
-          label="Max discount"
+          placeholder="Để trống nếu không giới hạn"
+          label="Giảm tối đa"
         />
-        <UiInput v-model.number="form.minOrderAmount" placeholder="Min order" label="Min order" />
-        <UiInput v-model.number="form.usageLimit" placeholder="Usage limit" label="Usage limit" />
+        <UiInput
+          v-model.number="form.minOrderAmount"
+          placeholder="VD: 500000"
+          label="Đơn tối thiểu"
+        />
+        <UiInput
+          v-model.number="form.usageLimit"
+          placeholder="Để trống nếu không giới hạn"
+          label="Giới hạn lượt dùng"
+        />
         <UiInput v-model="form.startsAt" type="datetime-local" label="Bắt đầu" />
         <UiInput v-model="form.endsAt" type="datetime-local" label="Kết thúc" />
-        <UiSelect v-model="form.status" label="Trạng thái"
-          ><option>ACTIVE</option>
-          <option>INACTIVE</option></UiSelect
-        >
+        <UiSelect v-model="form.status" label="Trạng thái">
+          <option value="ACTIVE">Đang hoạt động</option>
+          <option value="INACTIVE">Ngừng hoạt động</option>
+        </UiSelect>
         <div class="flex justify-end gap-2 md:col-span-3">
-          <UiButton native-type="button" variant="secondary" @click="editing = null"
-            >Cancel</UiButton
-          ><UiButton native-type="submit" variant="dark">Save</UiButton>
+          <UiButton native-type="button" variant="secondary" @click="editing = null">
+            Hủy
+          </UiButton>
+          <UiButton native-type="submit" variant="dark">Lưu</UiButton>
         </div>
       </UiForm>
     </template>
@@ -59,26 +68,19 @@
       striped
       row-key="id"
       min-width="min-w-[880px]"
-      empty-text="Không có coupon."
+      empty-text="Không có mã giảm giá."
     >
       <template #cell-code="{ row }"
         ><span class="font-black text-slate-950">{{ row.code }}</span></template
       >
       <template #cell-minOrderAmount="{ row }">{{ money(row.minOrderAmount) }}</template>
-      <template #cell-status="{ row }"
-        ><span :class="badgeClass(row.status)">{{ row.status }}</span></template
-      >
-      <template #cell-actions="{ row }"
-        ><UiDropdown
-          :items="actionItems"
-          placement="right"
-          @select="(key) => handleRowAction(key, row)"
-        >
-          <template #trigger>
-            <UiButton variant="ghost">Thao tác</UiButton>
-          </template>
-        </UiDropdown></template
-      >
+      <template #cell-discountType="{ row }">{{ discountTypeLabel(row.discountType) }}</template>
+      <template #cell-status="{ row }">
+        <span :class="badgeClass(row.status)">{{ statusLabel(row.status) }}</span>
+      </template>
+      <template #cell-actions="{ row }">
+        <RowActions :name="row.code" @edit="openEdit(row)" @delete="deleting = row" />
+      </template>
     </UiTable>
 
     <UiPagination
@@ -93,7 +95,9 @@
 </template>
 
 <script setup lang="ts">
-import { UiButton, UiDropdown, UiForm, UiInput, UiPagination, UiSelect, UiTable } from '@/components/ui'
+import { UiButton, UiForm, UiInput, UiPagination, UiSelect, UiTable } from '@/components/ui'
+import RowActions from '@/components/admin/RowActions.vue'
+import { discountTypeLabel, statusLabel } from '@/components/admin/statusLabels'
 import { computed, onMounted, reactive, ref } from 'vue'
 import CrudShell from '@/pages/admin/CrudShell.vue'
 import { usePageQuery } from '@/composables/usePageQuery'
@@ -126,19 +130,14 @@ const form = reactive<CouponPayload>({
   status: 'ACTIVE',
 })
 const columns = [
-  { key: 'code', label: 'Code', cellAlign: 'left', width: '150px' },
-  { key: 'name', label: 'Name', cellAlign: 'left', width: '220px' },
-  { key: 'discountType', label: 'Type', cellAlign: 'center', width: '130px' },
-  { key: 'discountValue', label: 'Value', cellAlign: 'right', width: '120px' },
-  { key: 'minOrderAmount', label: 'Min order', cellAlign: 'right', width: '140px' },
-  { key: 'status', label: 'Status', cellAlign: 'center', width: '130px' },
-  { key: 'actions', label: 'Actions', cellAlign: 'center', width: '120px' },
+  { key: 'code', label: 'Mã', cellAlign: 'left', width: '150px' },
+  { key: 'name', label: 'Tên', cellAlign: 'left', width: '220px' },
+  { key: 'discountType', label: 'Loại giảm', cellAlign: 'center', width: '130px' },
+  { key: 'discountValue', label: 'Giá trị', cellAlign: 'right', width: '120px' },
+  { key: 'minOrderAmount', label: 'Đơn tối thiểu', cellAlign: 'right', width: '140px' },
+  { key: 'status', label: 'Trạng thái', cellAlign: 'center', width: '130px' },
+  { key: 'actions', label: 'Thao tác', cellAlign: 'center', width: '120px' },
 ] as const
-const actionItems = [
-  { key: 'edit', label: 'Edit' },
-  { key: 'delete', label: 'Delete' },
-]
-
 function badgeClass(status: string) {
   return status === 'ACTIVE'
     ? 'rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700'
@@ -165,13 +164,6 @@ function openCreate() {
 function openEdit(r: Coupon) {
   editing.value = r
   fill(r)
-}
-function handleRowAction(key: string, row: Coupon) {
-  if (key === 'edit') {
-    openEdit(row)
-    return
-  }
-  if (key === 'delete') deleting.value = row
 }
 async function load() {
   loading.value = true

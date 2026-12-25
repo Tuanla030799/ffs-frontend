@@ -2,14 +2,14 @@
   <section class="space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <p class="text-sm font-bold text-slate-400 uppercase">Blogs</p>
+        <p class="text-sm font-bold text-slate-400 uppercase">Bài viết</p>
         <h2 class="text-2xl font-black text-slate-950">
-          {{ isEdit ? 'Cập nhật blog' : 'Tạo blog' }}
+          {{ isEdit ? 'Cập nhật bài viết' : 'Tạo bài viết' }}
         </h2>
       </div>
       <div class="flex gap-2">
         <UiButton variant="secondary" @click="goBack">Quay lại</UiButton>
-        <UiButton :loading="saving" @click="save">Lưu blog</UiButton>
+        <UiButton :loading="saving" @click="save">Lưu bài viết</UiButton>
       </div>
     </div>
 
@@ -19,23 +19,32 @@
       <div class="space-y-5">
         <UiCard title="Thông tin bài viết" padding="md">
           <div class="grid gap-3 md:grid-cols-3">
-            <UiInput v-model="form.title" placeholder="Title *" required label="Tiêu đề bài viết" />
-            <UiInput v-model="form.slug" placeholder="Slug" label="Slug" />
+            <UiInput
+              v-model="form.title"
+              placeholder="Tiêu đề bài viết"
+              required
+              label="Tiêu đề bài viết"
+            />
+            <UiInput
+              v-model="form.slug"
+              placeholder="vd: cach-chon-giay"
+              label="Đường dẫn (slug)"
+            />
             <UiSelect v-model="form.status" label="Trạng thái">
-              <option>ACTIVE</option>
-              <option>INACTIVE</option>
-              <option>DRAFT</option>
+              <option value="ACTIVE">Đang hoạt động</option>
+              <option value="INACTIVE">Ngừng hoạt động</option>
+              <option value="DRAFT">Bản nháp</option>
             </UiSelect>
             <UiInput
               v-model="form.publishedAt"
               type="datetime-local"
-              placeholder="Published at"
+              placeholder="Ngày hiển thị"
               label="Ngày hiển thị"
             />
             <UiTextarea
               v-model="form.excerpt"
               class="md:col-span-2"
-              placeholder="Excerpt"
+              placeholder="Đoạn trích ngắn"
               label="Đoạn trích ngắn (hiển thị ở danh sách blog và trang chi tiết)"
             />
           </div>
@@ -43,9 +52,9 @@
 
         <RichTextEditorField
           v-model="form.contentHtml"
-          title="Nội dung blog"
+          title="Nội dung bài viết"
           description="Nội dung bài viết, có thể bao gồm text, hình ảnh, video,..."
-          placeholder="Viết bài blog..."
+          placeholder="Viết nội dung bài viết..."
           :min-height="520"
         />
       </div>
@@ -68,11 +77,11 @@
           >
             <ImagePreview
               :src="coverPreviewUrl"
-              :alt="form.title || 'Blog cover'"
-              :title="form.title || 'Blog cover'"
+              :alt="form.title || 'Ảnh bìa bài viết'"
+              :title="form.title || 'Ảnh bìa bài viết'"
             />
             <div class="space-y-2">
-              <UiInput :model-value="form.coverFileId" label="File ID" readonly />
+              <UiInput :model-value="form.coverFileId" label="Mã tệp" readonly />
               <div class="flex justify-end">
                 <UiButton native-type="button" variant="danger" size="sm" @click="clearCoverImage">
                   Xóa

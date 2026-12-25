@@ -60,6 +60,43 @@
   --ui-primary-ring: rgba(124, 58, 237, 0.16);
 }
 
+/*
+  Giao diện quản trị: bo góc nhỏ hơn và bóng nhẹ hơn storefront. Layout admin gắn
+  data-area="admin" lên <html> (không gắn trên wrapper vì modal/dropdown được teleport ra body).
+  Giá trị ở :root không đổi nên storefront giữ nguyên.
+*/
+html[data-area='admin'] {
+  --ui-radius-sm: 0.375rem;
+  --ui-radius-md: 0.5rem;
+  --ui-radius-lg: 0.75rem;
+  --ui-shadow: 0 1px 2px rgb(15 23 42 / 0.06);
+}
+
+/*
+  Một số class bo góc/bóng viết cứng trong trang admin và UiCard (rounded-3xl, rounded-[16px],
+  shadow-2xl...) không đi qua token: hạ chúng xuống trong phạm vi admin. Các rule này nằm ngoài
+  @layer nên thắng utility của Tailwind mà không cần sửa từng trang.
+*/
+html[data-area='admin'] .rounded-3xl,
+html[data-area='admin'] .rounded-\[2rem\] {
+  border-radius: 0.75rem;
+}
+
+html[data-area='admin'] .rounded-2xl,
+html[data-area='admin'] .rounded-\[16px\] {
+  border-radius: 0.625rem;
+}
+
+html[data-area='admin'] .shadow-2xl {
+  --tw-shadow: 0 12px 32px rgb(15 23 42 / 0.14);
+}
+
+/* Ô select trong admin không xuống dòng khi cột hẹp (ví dụ "Tất cả trạng thái"). */
+html[data-area='admin'] .ui-select {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
 * {
   box-sizing: border-box;
 }

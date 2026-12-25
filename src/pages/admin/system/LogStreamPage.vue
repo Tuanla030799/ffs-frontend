@@ -5,16 +5,16 @@
         <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-base font-bold text-white">Backend logs</h2>
+              <h2 class="text-base font-bold text-white">Nhật ký backend</h2>
               <UiBadge :variant="statusBadgeVariant" dot>{{ statusLabel }}</UiBadge>
             </div>
             <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-400">
               <span
-                >File:
+                >Tệp log:
                 <strong class="font-medium text-slate-200">{{ logFile || '—' }}</strong></span
               >
               <span>
-                Heartbeat:
+                Tín hiệu gần nhất:
                 <strong class="font-medium text-slate-200">{{ lastHeartbeat || '—' }}</strong>
               </span>
               <span>
@@ -38,8 +38,8 @@
                 </option>
               </select>
             </label>
-            <UiButton size="sm" variant="secondary" @click="clearLogs">Clear</UiButton>
-            <UiButton size="sm" variant="primary" @click="reconnect">Reconnect</UiButton>
+            <UiButton size="sm" variant="secondary" @click="clearLogs">Xóa màn hình</UiButton>
+            <UiButton size="sm" variant="primary" @click="reconnect">Kết nối lại</UiButton>
           </div>
         </div>
 
@@ -52,7 +52,7 @@
         ref="logViewport"
         class="h-[calc(100dvh-20rem)] min-h-80 overflow-auto overscroll-contain bg-[#090d14] p-4 text-[13px] leading-5 sm:h-[calc(100dvh-17rem)]"
         role="log"
-        aria-label="Backend logs realtime"
+        aria-label="Nhật ký backend theo thời gian thực"
         @scroll="handleScroll"
       >
         <div v-if="logLines.length === 0" class="font-mono text-slate-500">
@@ -68,8 +68,8 @@
     </section>
 
     <p class="px-1 text-xs text-slate-500">
-      Clear chỉ xóa nội dung đang hiển thị trên trình duyệt, không xóa file log ở backend.
-      Auto-scroll sẽ tạm dừng khi bạn cuộn lên đọc log cũ.
+      "Xóa màn hình" chỉ xóa nội dung đang hiển thị, không xóa file log ở backend. Tự cuộn sẽ tạm
+      dừng khi bạn cuộn lên đọc log cũ. File log bắt đầu lại từ đầu mỗi khi backend khởi động lại.
     </p>
   </div>
 </template>
@@ -111,10 +111,10 @@ let unmounted = false
 const statusLabel = computed(
   () =>
     ({
-      connecting: 'Connecting',
-      connected: 'Connected',
-      disconnected: 'Disconnected',
-      error: 'Error',
+      connecting: 'Đang kết nối',
+      connected: 'Đã kết nối',
+      disconnected: 'Mất kết nối',
+      error: 'Lỗi',
     })[status.value],
 )
 

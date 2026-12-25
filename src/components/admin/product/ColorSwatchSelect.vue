@@ -25,7 +25,7 @@
       </button>
     </div>
     <p v-if="!options.length" class="text-sm text-slate-500">
-      Chưa có màu nào. Thêm màu ở trang <NuxtLink to="/admin/colors">Colors</NuxtLink>.
+      Chưa có màu nào. Thêm màu ở trang <NuxtLink to="/admin/colors">Màu sắc</NuxtLink>.
     </p>
   </div>
 </template>

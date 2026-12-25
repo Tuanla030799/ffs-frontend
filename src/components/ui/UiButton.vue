@@ -25,6 +25,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { cn } from '@/utils/cn'
+import { useUiDensity } from './density'
 
 defineOptions({ inheritAttrs: false })
 
@@ -49,6 +50,9 @@ const props = withDefaults(
   },
 )
 
+// Không ai provide (storefront) thì là 'default' và class giữ nguyên như trước.
+const compact = useUiDensity() === 'compact'
+
 const classes = computed(() => {
   const variants = {
     primary: 'bg-[var(--ui-primary)] text-white hover:bg-[var(--ui-primary-hover)]',
@@ -66,9 +70,14 @@ const classes = computed(() => {
     sm: props.square
       ? 'h-9 w-9 rounded-[var(--ui-radius-sm)] p-1 text-sm'
       : 'min-h-9 rounded-[var(--ui-radius-sm)] px-3 py-2 text-sm',
-    md: props.square
-      ? 'h-11 w-11 rounded-[var(--ui-radius-md)] p-1 text-sm'
-      : 'min-h-11 rounded-[var(--ui-radius-md)] px-4 py-3 text-sm',
+    // Admin (compact): nút cỡ md cao 40px, bằng ô nhập; storefront giữ nguyên 44px.
+    md: compact
+      ? props.square
+        ? 'h-10 w-10 rounded-[var(--ui-radius-md)] p-1 text-sm'
+        : 'min-h-10 rounded-[var(--ui-radius-md)] px-4 py-2 text-sm'
+      : props.square
+        ? 'h-11 w-11 rounded-[var(--ui-radius-md)] p-1 text-sm'
+        : 'min-h-11 rounded-[var(--ui-radius-md)] px-4 py-3 text-sm',
     lg: props.square
       ? 'h-12 w-12 rounded-[var(--ui-radius-md)] p-1 text-base'
       : 'min-h-12 rounded-[var(--ui-radius-md)] px-5 py-3.5 text-base',
@@ -78,7 +87,10 @@ const classes = computed(() => {
     'group inline-flex items-center justify-center gap-2 font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--ui-primary-ring)] disabled:cursor-not-allowed disabled:opacity-50',
     variants[props.variant],
     sizes[props.size],
-    'relative overflow-hidden shadow-[0_3px_10px_rgba(0,0,0,0.1)] before:absolute before:inset-y-0 before:-left-full before:w-full before:bg-gradient-to-r before:from-transparent before:via-white/10 before:to-transparent before:transition-all before:duration-500 enabled:hover:-translate-y-0.5 enabled:hover:shadow-[0_5px_15px_rgba(0,0,0,0.15)] enabled:hover:before:left-full',
+    // Admin (compact): bỏ hiệu ứng nổi/đổ bóng mạnh cho giao diện quản trị gọn hơn.
+    compact
+      ? 'relative overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+      : 'relative overflow-hidden shadow-[0_3px_10px_rgba(0,0,0,0.1)] before:absolute before:inset-y-0 before:-left-full before:w-full before:bg-gradient-to-r before:from-transparent before:via-white/10 before:to-transparent before:transition-all before:duration-500 enabled:hover:-translate-y-0.5 enabled:hover:shadow-[0_5px_15px_rgba(0,0,0,0.15)] enabled:hover:before:left-full',
     props.block && 'w-full',
   )
 })

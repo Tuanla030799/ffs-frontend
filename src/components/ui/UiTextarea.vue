@@ -21,6 +21,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { cn } from '@/utils/cn'
+import { useUiDensity } from './density'
 
 defineOptions({ inheritAttrs: false })
 
@@ -51,9 +52,14 @@ const emit = defineEmits<{
   'update:modelValue': [value: string]
 }>()
 
+// Mặc định ('default') ghép lại đúng chuỗi class cũ; chỉ admin (compact) mới giảm padding.
+const density = useUiDensity()
+
 const classes = computed(() =>
   cn(
-    'min-h-28 w-full rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-4 py-3 text-sm text-[var(--ui-text)] outline-none transition placeholder:text-[var(--ui-text-soft)] focus:border-[var(--ui-primary)] focus:ring-4 focus:ring-[var(--ui-primary-ring)] disabled:cursor-not-allowed disabled:bg-[var(--ui-surface-soft)]',
+    'min-h-28 w-full rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)]',
+    density === 'compact' ? 'px-3 py-2' : 'px-4 py-3',
+    'text-sm text-[var(--ui-text)] outline-none transition placeholder:text-[var(--ui-text-soft)] focus:border-[var(--ui-primary)] focus:ring-4 focus:ring-[var(--ui-primary-ring)] disabled:cursor-not-allowed disabled:bg-[var(--ui-surface-soft)]',
   ),
 )
 

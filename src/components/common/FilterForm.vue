@@ -1,6 +1,13 @@
 <template>
   <UiCard v-if="card" :title="title" :padding="padding">
-    <UiForm as="form" layout="none" :class="classes" @submit.prevent="$emit('search')">
+    <UiForm
+      as="form"
+      layout="none"
+      role="search"
+      aria-label="Bộ lọc"
+      :class="classes"
+      @submit.prevent="$emit('search')"
+    >
       <UiInput
         v-if="searchable"
         :model-value="keyword"
@@ -34,7 +41,15 @@
     </UiForm>
   </UiCard>
 
-  <UiForm v-else as="form" layout="none" :class="classes" @submit.prevent="$emit('search')">
+  <UiForm
+    v-else
+    as="form"
+    layout="none"
+    role="search"
+    aria-label="Bộ lọc"
+    :class="classes"
+    @submit.prevent="$emit('search')"
+  >
     <UiInput
       v-if="searchable"
       :model-value="keyword"
@@ -132,8 +147,9 @@ const classes = computed(() =>
       cn(
         'grid gap-3',
         'items-end',
+        // Cột trạng thái đủ rộng để "Tất cả trạng thái" không bị cắt/xuống dòng.
         props.statusFilter
-          ? 'md:grid-cols-[minmax(220px,1fr)_180px_auto]'
+          ? 'md:grid-cols-[minmax(220px,1fr)_200px_auto]'
           : 'md:grid-cols-[minmax(220px,1fr)_auto]',
       ),
   ),
