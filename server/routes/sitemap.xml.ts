@@ -26,15 +26,26 @@ const STATIC_PATHS = [
   '/chinh-sach-bao-mat',
 ]
 
+// Số trang tải cùng lúc cho một danh sách (ba danh sách chạy song song; gói Free của Workers cho
+// tối đa 50 subrequest mỗi request).
+const PAGE_CONCURRENCY = 5
+
 async function fetchAll(baseUrl: string, path: string) {
-  const rows: SlugRow[] = []
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const response = await $fetch<ApiList<SlugRow>>(`${baseUrl}${path}`, {
+  const fetchPage = (page: number) =>
+    $fetch<ApiList<SlugRow>>(`${baseUrl}${path}`, {
       query: { page, limit: PAGE_SIZE },
       timeout: 15000,
     })
-    rows.push(...(response.data?.items || []))
-    if (page >= Number(response.data?.totalPages || 1)) break
+
+  // Trang đầu cho biết tổng số trang; các trang sau tải song song theo nhóm thay vì lần lượt
+  // (mỗi request tới BE mất gần 1 giây).
+  const first = await fetchPage(1)
+  const rows: SlugRow[] = [...(first.data?.items || [])]
+  const lastPage = Math.min(Number(first.data?.totalPages || 1), MAX_PAGES)
+  for (let start = 2; start <= lastPage; start += PAGE_CONCURRENCY) {
+    const count = Math.min(PAGE_CONCURRENCY, lastPage - start + 1)
+    const pages = await Promise.all(Array.from({ length: count }, (_, i) => fetchPage(start + i)))
+    for (const page of pages) rows.push(...(page.data?.items || []))
   }
   return rows.filter((row) => row.slug)
 }
