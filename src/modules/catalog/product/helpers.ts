@@ -32,3 +32,15 @@ export function isDefaultSize(sku: Pick<ProductSku, 'size'>) {
 export function skuSizeLabel(sku: Pick<ProductSku, 'size'>) {
   return isDefaultSize(sku) ? 'Mặc định' : sku.size.trim()
 }
+
+const NUMERIC_SIZE = /^(\d+)(?:\.(\d+))?$/
+
+// Thứ tự size trên trang sản phẩm, giống `localeCompare(..., 'vi', { numeric: true })`. Size dạng
+// số ("38", "38.5") được so trực tiếp: lần gọi localeCompare đầu tiên trong một isolate của Workers
+// tốn vài ms CPU để khởi tạo ICU. Nhãn khác vẫn đi qua localeCompare.
+export function compareSizeLabels(left: string, right: string) {
+  const a = NUMERIC_SIZE.exec(left)
+  const b = NUMERIC_SIZE.exec(right)
+  if (!a || !b) return left.localeCompare(right, 'vi', { numeric: true })
+  return Number(a[1]) - Number(b[1]) || Number(a[2] ?? -1) - Number(b[2] ?? -1)
+}

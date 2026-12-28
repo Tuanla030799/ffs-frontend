@@ -329,6 +329,7 @@ import {
 } from '@/lib/seo'
 import { productApi } from '@/modules/catalog/product/api'
 import {
+  compareSizeLabels,
   isDefaultSize,
   isSellableStatus,
   productGenderLabel,
@@ -431,9 +432,7 @@ const inStockSkus = computed(() => variantSkus.value.filter((sku) => sku.stock >
 // có giá và tồn kho riêng.
 const hasSizes = computed(() => variantSkus.value.some((sku) => !isDefaultSize(sku)))
 const sizeSkus = computed(() =>
-  [...variantSkus.value].sort((a, b) =>
-    skuSizeLabel(a).localeCompare(skuSizeLabel(b), 'vi', { numeric: true }),
-  ),
+  [...variantSkus.value].sort((a, b) => compareSizeLabels(skuSizeLabel(a), skuSizeLabel(b))),
 )
 // Chưa chọn size thì hiện giá thấp nhất của màu (kèm "Từ" khi các size khác giá).
 const priceSkus = computed(() => {

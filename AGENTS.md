@@ -149,6 +149,10 @@ Nuxt `srcDir` is `src/` and several Nuxt directories are renamed (`dir` in `nuxt
     `useAsyncData` failed on a backend error (`server/plugins/edge-cache.ts`).
   - SSR API calls time out after 5 seconds (`SSR_API_TIMEOUT_MS` in `httpClient.ts`), so a slow
     backend produces that stale copy or 503 instead of a hanging page.
+  - Keep `Intl.*`, `localeCompare` and `toLocale*` out of code that runs while a public page is
+    rendered on the server: the first ICU call in a Workers isolate costs 8-11 ms of CPU, on every
+    render after a cold start. Use `money()` for prices and `compareSizeLabels()` for sizes, which
+    build the same strings without ICU; create other formatters lazily, only when they are needed.
 - Edge cache purge: a successful non-GET request to `/admin/**` purges the cached public HTML
   (`src/lib/edgeCachePurge.ts`). Add admin API paths that never change public pages to
   `UNRELATED_ADMIN_PATHS` there.

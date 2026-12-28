@@ -34,15 +34,23 @@ export function unwrapList<T>(data: unknown, fallbackPage = 1, fallbackLimit = 2
     totalPages,
   }
 }
-// Tạo formatter một lần: khởi tạo Intl.NumberFormat tốn CPU và hàm này chạy cho từng giá khi SSR.
 let vndFormatter: Intl.NumberFormat | undefined
+// Giá là số nguyên nên được ghép chuỗi trực tiếp, cho ra đúng kết quả của Intl.NumberFormat
+// ('1.234.567 ₫', dấu cách không ngắt dòng). Không dùng Intl ở đây vì lần khởi tạo đầu tiên trong
+// một isolate của Workers tốn khoảng 10 ms CPU, tức mỗi lần SSR sau cold start. Giá trị khác
+// thường (số lẻ, NaN, vô cực) vẫn đi qua Intl.
 export function money(value?: number | null) {
+  const amount = Number(value || 0)
+  if (Number.isSafeInteger(amount)) {
+    const digits = String(Math.abs(amount)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+    return `${amount < 0 ? '-' : ''}${digits}\u00A0₫`
+  }
   vndFormatter ||= new Intl.NumberFormat('vi-VN', {
     style: 'currency',
     currency: 'VND',
     maximumFractionDigits: 0,
   })
-  return vndFormatter.format(Number(value || 0))
+  return vndFormatter.format(amount)
 }
 export function asArray<T>(value: T[] | null | undefined): T[] {
   return Array.isArray(value) ? value : []

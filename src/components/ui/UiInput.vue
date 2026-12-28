@@ -65,9 +65,13 @@ const emit = defineEmits<{
   'update:modelValue': [value: string | number | null]
 }>()
 
-const currencyFormatter = new Intl.NumberFormat('vi-VN', {
-  maximumFractionDigits: 0,
-})
+// Chỉ tạo khi ô là kiểu tiền tệ: lần khởi tạo Intl.NumberFormat đầu tiên trong một isolate của
+// Workers tốn khoảng 10 ms CPU, mà ô tìm kiếm ở header của mọi trang public không cần nó.
+let currencyFormatter: Intl.NumberFormat | undefined
+function formatCurrency(value: number) {
+  currencyFormatter ||= new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 })
+  return currencyFormatter.format(value)
+}
 
 const inputType = computed(() => (props.type === 'currency' ? 'text' : props.type))
 
@@ -78,7 +82,7 @@ const displayValue = computed(() => {
   }
 
   const numericValue = Number(props.modelValue)
-  return Number.isFinite(numericValue) ? currencyFormatter.format(numericValue) : ''
+  return Number.isFinite(numericValue) ? formatCurrency(numericValue) : ''
 })
 
 // Mặc định ('default') ghép lại đúng chuỗi class cũ; chỉ admin (compact) mới đổi kích thước ô.
