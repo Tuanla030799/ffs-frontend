@@ -13,6 +13,13 @@ export function isCacheablePath(pathname: string) {
   return CACHEABLE_PATHS.some((pattern) => pattern.test(pathname))
 }
 
+// Khu vực không bao giờ được cache chung, kể cả trang 404 của nó: quản trị, thanh toán, đơn hàng.
+const PRIVATE_PATHS = /^\/(admin|checkout|order-success)(\/|$)/
+
+export function isPrivatePath(pathname: string) {
+  return PRIVATE_PATHS.test(pathname)
+}
+
 // Trang có nội dung tự đổi theo giờ mà không ai bấm lưu: banner hẹn giờ ở trang chủ, bài viết đặt
 // lịch đăng ở trang chủ và danh sách bài viết.
 const SCHEDULED_CONTENT_PATHS = /^\/(blogs\/?)?$/
@@ -23,6 +30,10 @@ const SCHEDULED_CONTENT_PATHS = /^\/(blogs\/?)?$/
 export function workersCacheTtl(pathname: string) {
   return SCHEDULED_CONTENT_PATHS.test(pathname) ? 60 * 60 : 24 * 60 * 60
 }
+
+// Trang 404 (đường dẫn sai, slug đã xoá) được Workers Cache giữ ngắn để bot và link hỏng không bắt
+// Worker dựng lại trang mỗi lần. Ngắn vì slug đó có thể được tạo sau này mà không qua trang admin.
+export const NOT_FOUND_TTL_SECONDS = 10 * 60
 
 // Tham số do nền tảng quảng cáo, mạng xã hội gắn vào link. Chúng không đổi nội dung trang, chỉ
 // được script đo lường phía client đọc từ thanh địa chỉ.
@@ -80,6 +91,21 @@ const SCANNER_PREFIXES = [
   '/xmlrpc',
   '/owa/',
   '/autodiscover',
+  // FE không có /api và /files: trên Workers trình duyệt gọi thẳng BE, trên Docker Nginx chuyển hai
+  // đường dẫn này sang BE trước khi tới Nuxt.
+  '/api/',
+  '/files/',
+  '/_next/',
+  '/administrator',
+  '/telescope',
+  '/_profiler',
+  '/_debugbar',
+  '/solr/',
+  '/jenkins',
+  '/remote/',
+  '/ecp/',
+  '/hnap1',
+  '/boaform',
 ]
 const CONTENT_SECTION = /^\/(products|collections|brands|blogs)\//
 const HIDDEN_SEGMENT = /(^|\/)\./

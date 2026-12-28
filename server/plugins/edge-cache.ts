@@ -1,8 +1,10 @@
 import type { H3Event } from 'h3'
 import {
+  NOT_FOUND_TTL_SECONDS,
   classifyQuery,
   isCacheablePath,
   isJunkPath,
+  isPrivatePath,
   workersCacheTtl,
 } from '../utils/edgeCacheRules'
 
@@ -57,6 +59,8 @@ type EdgePlan = {
   cacheable: boolean
   // Query chỉ gồm tham số đo lường: trang được render và lưu theo URL sạch.
   tracking: boolean
+  // URL không có query và nằm ngoài khu vực riêng: trang 404 của nó được cache ngắn.
+  notFoundCacheable: boolean
   // Khoá Cache API của bản HTML sạch.
   key?: Request
   hit: boolean
@@ -92,14 +96,16 @@ function planRequest(event: H3Event): EdgePlan | undefined {
     workersCache: workersCacheEnabled(event),
     cacheable: false,
     tracking: false,
+    notFoundCacheable: false,
     hit: false,
   }
   if (request.method !== 'GET' || request.headers.has('authorization')) return plan
-  if (!isCacheablePath(url.pathname)) return plan
+  if (isPrivatePath(url.pathname)) return plan
 
-  // Query khác tham số đo lường (bộ lọc, phân trang...) không cache để không phình cache.
   const query = classifyQuery(url.search)
-  if (query.other) return plan
+  plan.notFoundCacheable = !query.tracking && !query.other
+  // Query khác tham số đo lường (bộ lọc, phân trang...) không cache để không phình cache.
+  if (!isCacheablePath(url.pathname) || query.other) return plan
 
   plan.cacheable = true
   plan.tracking = query.tracking
@@ -252,6 +258,15 @@ export default defineNitroPlugin((nitroApp) => {
       !event.context.skipEdgeCache &&
       !renderedHeaders.has('set-cookie')
 
+    // 404 thật: đường dẫn không khớp trang nào, hoặc BE báo slug không tồn tại (`ssrNotFound`).
+    // Lỗi tạm thời của API không bao giờ ra mã 404 (xem useNotFoundStatus).
+    const notFound =
+      statusCode === 404 &&
+      plan.notFoundCacheable &&
+      (!event.context.skipEdgeCache || Boolean(event.context.ssrNotFound)) &&
+      !event.context.ssrDataError &&
+      !renderedHeaders.has('set-cookie')
+
     const headers: Record<string, string> = {}
     // `x-edge-cache-layer` cho biết bản HTML dùng lại lấy từ đâu: Workers Cache (gọi vòng) hay
     // Cache API.
@@ -272,10 +287,12 @@ export default defineNitroPlugin((nitroApp) => {
       // `stale-if-error`: Worker lỗi (ném lỗi, 5xx) lúc làm mới thì Cloudflare trả tiếp bản đã hết
       // hạn, tối đa bằng thời gian giữ bản ở lớp 2.
       const sharedTtl = stale ? STALE_SHARED_TTL_SECONDS : workersCacheTtl(plan.pathname)
-      headers['cache-control'] = shared ? 'public, max-age=0' : 'private, no-cache'
+      headers['cache-control'] = shared || notFound ? 'public, max-age=0' : 'private, no-cache'
       headers['cloudflare-cdn-cache-control'] = shared
         ? `public, max-age=${sharedTtl}, stale-if-error=${LAYER2_KEEP_SECONDS}`
-        : 'no-store'
+        : notFound
+          ? `public, max-age=${NOT_FOUND_TTL_SECONDS}`
+          : 'no-store'
     }
     if (unavailable || statusCode === 503) headers['cache-control'] = 'no-store'
     response.headers = { ...response.headers, ...headers }
