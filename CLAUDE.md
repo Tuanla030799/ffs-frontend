@@ -67,20 +67,26 @@ Public HTML can be cached in four places; keep them consistent when adding publi
    runs, so a hit costs no CPU.
    - `server/plugins/edge-cache.ts` opts each HTML response in or out with `Cache-Control` and
      `Cloudflare-CDN-Cache-Control`: 1 hour for `/` and `/blogs` (scheduled banners and posts),
-     24 hours for other cacheable pages (both with `stale-if-error`), `no-store` for everything
-     else. Without a `Cache-Control` header Workers Cache keeps a 200 for 2 hours, so every server
-     route must set one.
+     24 hours for other cacheable pages (both with `stale-if-error`), 10 minutes for real 404 pages,
+     `no-store` for everything else. Without a `Cache-Control` header Workers Cache keeps a 200 for
+     2 hours, so every server route must set one.
    - The Worker cannot read `cache.enabled`: the `WORKERS_CACHE_ENABLED` var in `wrangler.jsonc`
      must be changed together with it.
    - The admin UI purges it after each successful mutation that affects public pages
      (`src/lib/edgeCachePurge.ts`, called from the `httpClient` response interceptor) and from the
      "Xoá cache" button, through `POST /_cache/purge` (`server/routes/_cache/purge.post.ts`), which
      checks the admin token against the backend. The TTLs are only a fallback.
-   - The cache key includes the query string and the Worker version.
+   - The cache key includes the query string and the Worker version, so every ad link (`utm_*`,
+     `fbclid`, ...) reaches the Worker. For a query made only of tracking parameters the plugin does
+     not render: it calls the Worker itself with the clean URL (`ctx.exports.default.fetch()`), a
+     call that goes through Workers Cache, and returns that HTML as `private, no-cache` with
+     `x-edge-cache: HIT|MISS` and `x-edge-cache-layer: workers-cache`. Never redirect to strip the
+     parameters: GA4 reads them from the address bar.
 4. Workers only: the same plugin stores rendered HTML in `caches.default`. A copy counts as fresh
    for 5 minutes and is kept for 3 days as the stale copy served when the backend fails.
-   - It serves ad links: tracking parameters (`utm_*`, `fbclid`, ...) are dropped and the page is
-     rendered from the clean URL. When Workers Cache is off it also serves clean URLs.
+   - It serves ad links for 5 minutes after a render, before the loopback call is tried, and is
+     the fallback when that call fails: the page is then rendered from the clean URL. When Workers
+     Cache is off it also serves clean URLs.
    - The cache key includes the build ID, so a deploy never serves HTML that points at deleted
      chunks.
    - It only works on the custom domain, not on `*.workers.dev`.
@@ -89,6 +95,10 @@ Rules shared by layers 3 and 4 (`server/utils/edgeCacheRules.ts`):
 
 - Only GET requests whose path matches `CACHEABLE_PATHS` and has no query string other than
   tracking parameters are cached. New public sections must be added there.
+- A 404 is cached for 10 minutes by Workers Cache on any GET path without a query string outside
+  `/admin`, `/checkout` and `/order-success` (`isPrivatePath`), but only when it is a real 404: no
+  route matched, or the backend answered 404 for the slug (`event.context.ssrNotFound`, set by the
+  guard plugin when every `useAsyncData` error is a 404). Backend failures never produce a 404.
 - A response is skipped when `event.context.skipEdgeCache` is set.
   `src/nuxt-plugins/edge-cache-guard.server.ts` sets that automatically when any `useAsyncData`
   errored. Pages set it themselves on partial failures they swallow (for example with

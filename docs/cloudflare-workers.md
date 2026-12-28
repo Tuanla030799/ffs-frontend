@@ -121,22 +121,29 @@ nằm ở `server/utils/edgeCacheRules.ts`):
 | Bật ở đâu     | `cache.enabled` + var `WORKERS_CACHE_ENABLED` trong `wrangler.jsonc` | Luôn có trên custom domain (không hoạt động trên `*.workers.dev`)           |
 | Vị trí        | Trước Worker: HIT không gọi Worker, không tốn CPU                    | Trong Worker: HIT vẫn gọi Worker (khoảng 1-2 ms CPU)                        |
 | Phạm vi       | Từng data center (đã thấy HKG và SIN giữ bản riêng)                  | Từng data center                                                            |
-| Thời gian giữ | Trang chủ và `/blogs` 1 giờ, trang khác 24 giờ (TTL dự phòng)        | 5 phút; giữ thêm tới 3 ngày chỉ để trả khi API lỗi                          |
-| Phục vụ       | URL sạch (không có query)                                            | Link quảng cáo (`utm_*`, `fbclid`, `gclid`...); cả URL sạch khi lớp 1 tắt   |
+| Thời gian giữ | Trang chủ và `/blogs` 1 giờ, trang khác 24 giờ, trang 404 10 phút    | 5 phút; giữ thêm tới 3 ngày chỉ để trả khi API lỗi                          |
+| Phục vụ       | URL sạch (không có query) và link quảng cáo (qua lời gọi vòng)       | Link quảng cáo trong 5 phút sau mỗi lần render; cả URL sạch khi lớp 1 tắt   |
 | Làm mới       | `POST /_cache/purge` xoá toàn bộ; mỗi version Worker có cache riêng  | Tự hết hạn; khoá gắn build ID nên bản deploy mới không dùng HTML của bản cũ |
-| Header debug  | `cf-cache-status: HIT\|MISS\|EXPIRED...`                             | `x-edge-cache: HIT\|MISS\|STALE`                                            |
+| Header debug  | `cf-cache-status: HIT\|MISS\|EXPIRED...`                             | `x-edge-cache: HIT\|MISS\|STALE`, `x-edge-cache-layer`                      |
 
 - **Trang được cache**: `/`, `/products`, `/products/<slug>`, `/collections[/<slug>]`,
   `/brands[/<slug>]`, `/blogs[/<slug>]`, `/about`, `/faq` (`CACHEABLE_PATHS`). Chỉ cache request
   GET trả 200, không có query ngoài tham số đo lường, không có header `Authorization`, không có
   `set-cookie` và không lỗi dữ liệu SSR (`src/nuxt-plugins/edge-cache-guard.server.ts` hoặc trang
-  tự đặt `event.context.skipEdgeCache`). `/admin/**`, `/checkout`, `/order-success`, trang có bộ
-  lọc/phân trang và trang 404 không bao giờ được cache.
+  tự đặt `event.context.skipEdgeCache`). `/admin/**`, `/checkout`, `/order-success` và trang có bộ
+  lọc/phân trang không bao giờ được cache.
+- **Trang 404**: Workers Cache giữ 10 phút (`NOT_FOUND_TTL_SECONDS`) cho mọi đường dẫn GET không
+  có query nằm ngoài `/admin`, `/checkout`, `/order-success`, để bot và link hỏng không bắt Worker
+  dựng lại trang mỗi lần. Chỉ 404 thật mới được cache: đường dẫn không khớp trang nào, hoặc BE trả
+  404 cho slug (`event.context.ssrNotFound`). BE lỗi 5xx hay timeout ra 503 `no-store`, không bao
+  giờ thành 404. Tạo sản phẩm hay bài viết mới ở admin xoá luôn các bản 404 này.
 - **Header khi bật Workers Cache**: thiếu `Cache-Control` thì Workers Cache tự giữ response 200
   trong 2 giờ và 404 trong 3 phút, nên plugin đặt header cho mọi HTML:
   - trang được cache: `Cache-Control: public, max-age=0` (trình duyệt luôn hỏi lại edge) và
     `Cloudflare-CDN-Cache-Control: public, max-age=3600, stale-if-error=259200` (trang chủ và
     `/blogs`, nơi có banner hẹn giờ và bài viết đặt lịch đăng) hoặc `max-age=86400`;
+  - trang 404: `Cache-Control: public, max-age=0` và
+    `Cloudflare-CDN-Cache-Control: public, max-age=600`;
   - còn lại: `Cache-Control: private, no-cache` và `Cloudflare-CDN-Cache-Control: no-store`.
 
   Server route phải tự đặt `Cache-Control`; route quên đặt được plugin gán `no-store`.
@@ -150,7 +157,7 @@ nằm ở `server/utils/edgeCacheRules.ts`):
   `ctx.cache.purge({ purgeEverything: true })`. Trên build Docker endpoint trả `purged: false`.
 - **Những gì không tự làm mới**: thay đổi không đi qua trang admin (sửa thẳng DB, banner tới giờ
   hẹn, đơn hàng trừ tồn kho) chờ hết TTL hoặc bấm **Xoá cache**. Link quảng cáo có thể thấy HTML cũ
-  tối đa 5 phút sau khi sửa. Giá và tồn kho ở trang chi tiết vẫn đúng vì `ProductDetailPage.vue`
+  tối đa 5 phút sau khi sửa (bản ở lớp 2). Giá và tồn kho ở trang chi tiết vẫn đúng vì `ProductDetailPage.vue`
   gọi lại API trong `onMounted`: **giữ nguyên** lời gọi đó.
 - **Khi BE lỗi hoặc chậm**:
   - Lúc SSR, mỗi request API chờ tối đa 5 giây (trình duyệt vẫn dùng `NUXT_PUBLIC_API_TIMEOUT`).
@@ -167,12 +174,26 @@ nằm ở `server/utils/edgeCacheRules.ts`):
   - Trang chi tiết sản phẩm giữ nội dung SSR khi lần gọi lại API sau hydrate thất bại (trừ 404),
     nên bản cũ không biến thành trang lỗi trên trình duyệt.
 - **Link quảng cáo**: khoá của Workers Cache gồm cả query string nên mỗi `fbclid` là một khoá
-  riêng. Plugin bỏ tham số đo lường (`TRACKING_PARAMS`), render trang từ URL sạch và lưu ở lớp 2 cho
-  mọi link quảng cáo dùng chung. Phải render từ URL sạch vì Nuxt ghi URL lúc render vào payload và
-  client dùng lại nó thay cho query thật trên thanh địa chỉ.
-- **404 sớm**: đường dẫn của bot dò lỗ hổng (`/.env`, `/wp-login.php`, `/actuator/...`) và file
-  không tồn tại (`/meta.json`) nhận `404 Not Found` dạng text, cache 1 giờ, không dựng trang 404 của
-  Nuxt (`isJunkPath`). Trang 404 có giao diện vẫn dành cho đường dẫn giống trang thật.
+  riêng và request luôn tới Worker. Khi query chỉ gồm tham số đo lường (`TRACKING_PARAMS`), Worker
+  không render mà lấy HTML của URL sạch theo thứ tự:
+  1. bản ở lớp 2 còn mới (dưới 5 phút): `x-edge-cache: HIT`, `x-edge-cache-layer: cache-api`;
+  2. tự gọi lại mình bằng URL sạch qua `ctx.exports.default.fetch()`. Theo tài liệu Workers Cache,
+     lời gọi qua `ctx.exports` đi qua cache như request của trình duyệt, nên mọi link quảng cáo dùng
+     chung bản cache của URL sạch (cùng TTL, cùng bị xoá khi admin lưu): `x-edge-cache: HIT|MISS`,
+     `x-edge-cache-layer: workers-cache`. Lần `MISS` là lúc URL sạch chưa có trong cache, Worker
+     render một lần cho cả hai;
+  3. không gọi vòng được (Workers Cache tắt, lời gọi lỗi): render từ URL sạch như trước.
+
+  Response của link quảng cáo luôn là `private, no-cache` (`cf-cache-status: BYPASS`), không tạo
+  thêm khoá cache; xem `x-edge-cache` để biết có phải render hay không. Không redirect để bỏ tham số
+  vì GA4 đọc chúng từ thanh địa chỉ. HTML luôn được render từ URL sạch: Nuxt ghi URL lúc render vào
+  payload và client dùng lại nó thay cho query thật. Query có tham số khác (bộ lọc, phân trang) vẫn
+  render riêng và không cache. `ctx.exports` cần `compatibility_date` từ `2025-11-17`.
+
+- **404 sớm**: đường dẫn của bot dò lỗ hổng (`/.env`, `/wp-login.php`, `/actuator/...`, `/api/...`)
+  và file không tồn tại (`/meta.json`) nhận `404 Not Found` dạng text, cache 1 giờ, không dựng trang
+  404 của Nuxt (`isJunkPath`). Trang 404 có giao diện vẫn dành cho đường dẫn giống trang thật. Thấy
+  đường dẫn bot quét nhiều trong Workers Logs thì thêm tiền tố vào `SCANNER_PREFIXES`.
 - **Chunk `/_nuxt` không tồn tại**: trả 404 `no-store`. Mặc định Cloudflare gắn header `immutable`
   1 năm của thư mục cho cả 404; hook `nitro:config` trong `nuxt.config.ts` đưa các request này vào
   Nitro để tránh điều đó. Workflow deploy còn giữ lại chunk của các bản trước (xem GitHub Actions).
@@ -189,11 +210,16 @@ nằm ở `server/utils/edgeCacheRules.ts`):
 - SSR không mang dữ liệu cá nhân: token admin chỉ nằm ở `localStorage` và được nạp ở plugin client;
   Pinia được Nuxt tạo theo từng request.
 
-Kiểm tra sau khi deploy (lần gọi thứ hai phải là `cf-cache-status: HIT`):
+Kiểm tra sau khi deploy (lần gọi thứ hai phải là `cf-cache-status: HIT`; với link quảng cáo
+`cf-cache-status` luôn là `BYPASS`, lần gọi thứ hai phải có `x-edge-cache: HIT`):
 
 ```bash
 curl -sI https://thepocketshoes.store/ | grep -i 'cf-cache-status\|cache-control'
-curl -sI 'https://thepocketshoes.store/?utm_source=test' | grep -i 'x-edge-cache\|cf-cache-status'
+# hai fbclid khác nhau dùng chung một bản; sau 5 phút phải là HIT kèm x-edge-cache-layer: workers-cache
+curl -s -o /dev/null -D - 'https://thepocketshoes.store/?utm_source=ig&fbclid=A1' | grep -iE '^HTTP|cache'
+curl -s -o /dev/null -D - 'https://thepocketshoes.store/?utm_source=ig&fbclid=B2' | grep -iE '^HTTP|cache'
+# trang 404: lần hai là cf-cache-status: HIT
+curl -s -o /dev/null -D - https://thepocketshoes.store/khong-ton-tai-123 | grep -iE '^HTTP|cache'
 curl -sI https://thepocketshoes.store/admin/login | grep -i 'cf-cache-status\|cache-control'
 curl -sI https://thepocketshoes.store/_nuxt/khong-ton-tai.js | grep -i 'cache-control'
 # chỉ được có một giá trị: public, max-age=1, immutable
@@ -248,15 +274,27 @@ Rủi ro cần xử lý ở BE:
 | Hạn mức            | Free                                                     | Hiện trạng bản build                                                             |
 | ------------------ | -------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | Request/ngày       | 100.000 (request vào static assets miễn phí, không tính) | Theo tài liệu Workers Cache, khi bật cache thì request static asset cũng bị tính |
-| CPU/request        | 10 ms                                                    | **Chưa đo trên Cloudflare**                                                      |
+| CPU/request        | 10 ms                                                    | 25-28/12/2026: P50 55 ms, P90 127 ms, P99 208 ms, chưa request nào bị ngắt       |
 | Memory/isolate     | 128 MB                                                   | Chưa đo                                                                          |
 | Subrequest/request | 50                                                       | SSR mỗi trang gọi 1-2 API                                                        |
 | Kích thước Worker  | 64 MiB (uncompressed)                                    | 2.246 KiB, gzip 499 KiB (`wrangler deploy --dry-run`)                            |
-| Startup time       | 1 s                                                      | Chưa đo                                                                          |
+| Startup time       | 1 s                                                      | P50 57 ms (khoảng một nửa số lần gọi Worker là cold start)                       |
 | Static assets      | 20.000 file/version, 25 MiB/file                         | 96 file                                                                          |
 
 Sau khi bật Workers Cache, theo dõi số request/ngày trong dashboard: mỗi trang tải vài chục file
 `/_nuxt`, nếu chúng bị tính vào hạn mức 100.000 thì cần cân nhắc lại (tắt cache hoặc lên gói Paid).
+
+CPU của một lần render chủ yếu là chi phí chạy code lần đầu sau cold start: đo trong Node, trang chủ
+tốn khoảng 165 ms CPU ở lần đầu và 21 ms ở các lần sau, trang 404 là 62 ms và 7 ms. Số sản phẩm hay
+bộ lọc trong trang chỉ chiếm 10-20%, nên cách giảm hiệu quả là không phải render (cache) chứ không
+phải render ít nội dung hơn. Code chạy lúc SSR của trang public không dùng `Intl.*`,
+`localeCompare` hay `toLocale*`: lần gọi ICU đầu tiên trong một isolate tốn 8-11 ms CPU (`money()`
+và `compareSizeLabels()` tự ghép chuỗi vì lý do này).
+
+Thời gian chờ của một lần render là thời gian gọi BE: mỗi request tới Heroku mất 0,9-1,2 giây, trong
+đó khoảng 0,6 giây là bắt tay TCP và TLS (RTT gần 300 ms), BE xử lý chỉ 15-50 ms. Mỗi trang gọi các
+API song song trong một vòng nên không rút ngắn thêm được ở FE; muốn nhanh hơn phải đưa Worker lại
+gần BE (Smart Placement) hoặc BE lại gần khách.
 
 Tài liệu Cloudflare ghi SSR thường tốn 10-20 ms CPU, tức có thể vượt 10 ms của gói Free. Theo dõi
 CPU time trong Workers Logs (`observability.enabled = true` trong `wrangler.jsonc`) cho `/`, `/products`,
