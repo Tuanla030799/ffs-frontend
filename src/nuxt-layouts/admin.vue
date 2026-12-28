@@ -48,7 +48,12 @@ import { computed, ref } from 'vue'
 import SidebarNav from '@/components/admin/SidebarNav.vue'
 import Topbar from '@/components/admin/Topbar.vue'
 import { useAppStore } from '@/stores/app'
-import { adminNavItems, findAdminNavItem, isAdminNavActive } from '@/config/adminNav'
+import {
+  adminStorefrontLink,
+  findAdminNavItem,
+  isAdminNavActive,
+  visibleAdminNavGroups,
+} from '@/config/adminNav'
 import { provideUiDensity } from '@/components/ui/density'
 import { adminAuthService } from '@/services/admin/auth.service'
 import { useToast } from '@/composables/useToast'
@@ -71,7 +76,10 @@ useHead({
 // Ô nhập và nút trong admin dùng cỡ gọn (cao 40px); storefront không provide nên giữ nguyên.
 provideUiDensity('compact')
 
-const quickLinks = adminNavItems
+const quickLinks = computed(() => [
+  ...visibleAdminNavGroups(appStore.isFullAdmin).flatMap((group) => group.items),
+  adminStorefrontLink,
+])
 
 // Tiêu đề theo mục menu đang mở để luôn là tiếng Việt; trang ngoài menu mới dùng meta.title.
 const pageTitle = computed(

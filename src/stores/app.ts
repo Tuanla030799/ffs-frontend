@@ -31,6 +31,21 @@ function parseAdminProfile(raw: string | null): AdminProfile | null {
   }
 }
 
+// Vai trò dùng được nhóm "Hệ thống", khớp với AdminRoles ở backend.
+const FULL_ADMIN_ROLES = ['admin', 'super_admin']
+
+// Đọc claim `role` trong access token. Chỉ dùng để ẩn/hiện giao diện: backend tự kiểm tra quyền theo
+// database ở mỗi request. Token được làm mới định kỳ nên vai trò mới tự cập nhật theo.
+function readTokenRole(token: string) {
+  try {
+    const payload = (token.split('.')[1] || '').replace(/-/g, '+').replace(/_/g, '/')
+    const role = (JSON.parse(atob(payload)) as { role?: unknown }).role
+    return typeof role === 'string' ? role : ''
+  } catch {
+    return ''
+  }
+}
+
 export const useAppStore = defineStore('app', () => {
   const initialized = ref(false)
   const theme = ref<ThemeName>(DEFAULT_THEME)
@@ -47,6 +62,9 @@ export const useAppStore = defineStore('app', () => {
   const isLoading = computed(() => requestCount.value > 0)
   const isMutating = computed(() => mutationCount.value > 0)
   const isAuthenticated = computed(() => Boolean(accessToken.value))
+  const isFullAdmin = computed(() =>
+    FULL_ADMIN_ROLES.includes(readTokenRole(accessToken.value).toLowerCase()),
+  )
   const adminDisplayName = computed(
     () => adminProfile.value?.fullName || adminProfile.value?.email || 'Admin',
   )
@@ -137,6 +155,7 @@ export const useAppStore = defineStore('app', () => {
     hydrate,
     initialized,
     isAuthenticated,
+    isFullAdmin,
     isLoading,
     isMutating,
     mutationCount,

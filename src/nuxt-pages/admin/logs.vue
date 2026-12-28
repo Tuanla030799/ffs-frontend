@@ -9,6 +9,7 @@ definePageMeta({
   layout: 'admin',
   name: 'admin-logs',
   middleware: 'admin',
+  fullAdminOnly: true,
   title: 'Backend logs',
   description: 'Theo dõi log backend theo thời gian thực.',
 })

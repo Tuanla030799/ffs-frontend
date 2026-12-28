@@ -9,6 +9,7 @@ definePageMeta({
   layout: 'admin',
   name: 'admin-backups',
   middleware: 'admin',
+  fullAdminOnly: true,
   title: 'Sao lưu dữ liệu',
   description: 'Tự động sao lưu database và ảnh lên Google Drive.',
 })

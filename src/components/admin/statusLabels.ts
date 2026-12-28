@@ -33,6 +33,7 @@ const SHIPPING_STATUS_LABELS: Record<string, string> = {
 
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: 'Quản trị viên',
+  super_admin: 'Quản trị viên',
   STAFF: 'Nhân viên',
 }
 

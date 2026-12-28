@@ -22,7 +22,12 @@ import {
 } from 'lucide-vue-next'
 
 export type AdminNavItem = { label: string; to: string; icon: Component }
-export type AdminNavGroup = { label: string; items: AdminNavItem[] }
+export type AdminNavGroup = {
+  label: string
+  items: AdminNavItem[]
+  // Chỉ Quản trị viên thấy. Trang trong nhóm cũng phải đặt `fullAdminOnly` trong definePageMeta.
+  fullAdminOnly?: boolean
+}
 
 // Menu admin chia theo nhóm, dùng chung cho sidebar (desktop) và thanh link nhanh (mobile).
 export const adminNavGroups: AdminNavGroup[] = [
@@ -61,6 +66,7 @@ export const adminNavGroups: AdminNavGroup[] = [
   },
   {
     label: 'Hệ thống',
+    fullAdminOnly: true,
     items: [
       { label: 'Tài khoản quản trị', to: '/admin/users', icon: ShieldCheck },
       { label: 'Sao lưu dữ liệu', to: '/admin/backups', icon: DatabaseBackup },
@@ -72,11 +78,15 @@ export const adminNavGroups: AdminNavGroup[] = [
 // Link ra storefront, hiển thị tách riêng ở cuối sidebar.
 export const adminStorefrontLink: AdminNavItem = { label: 'Xem cửa hàng', to: '/', icon: Store }
 
-// Danh sách phẳng (thanh link nhanh trên mobile, tra tiêu đề trang theo đường dẫn).
-export const adminNavItems: AdminNavItem[] = [
+// Danh sách phẳng để tra tiêu đề trang theo đường dẫn.
+const adminNavItems: AdminNavItem[] = [
   ...adminNavGroups.flatMap((group) => group.items),
   adminStorefrontLink,
 ]
+
+export function visibleAdminNavGroups(isFullAdmin: boolean) {
+  return adminNavGroups.filter((group) => isFullAdmin || !group.fullAdminOnly)
+}
 
 export function isAdminNavActive(currentPath: string, to: string) {
   if (to === '/') return currentPath === '/'

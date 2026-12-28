@@ -1,3 +1,4 @@
+import { useToast } from '@/composables/useToast'
 import { useAppStore } from '@/stores/app'
 
 export default defineNuxtRouteMiddleware((to) => {
@@ -11,5 +12,10 @@ export default defineNuxtRouteMiddleware((to) => {
       name: 'admin-login',
       query: { redirect: to.fullPath },
     })
+  }
+
+  if (to.meta.fullAdminOnly && !appStore.isFullAdmin) {
+    useToast().push('Chỉ tài khoản Quản trị viên được vào trang này.', 'warning')
+    return navigateTo({ name: 'admin-dashboard' })
   }
 })

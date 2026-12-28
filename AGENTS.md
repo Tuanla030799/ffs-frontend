@@ -85,6 +85,10 @@
     the backend rule.
   - Admin auth sets the refresh token in an HttpOnly cookie (`Path=/api/admin/auth`): auth
     requests use `withCredentials`, and the FE keeps the refresh token only in memory.
+  - Admin roles: `ADMIN` and `super_admin` can use everything; `STAFF` gets 403 `ACCESS_DENIED` on
+    `/admin/users`, `/admin/backups` and `/admin/logs` (the "Hệ thống" menu group). The FE reads the
+    role from the access token (`isFullAdmin` in `src/stores/app.ts`) only to hide things: new system
+    pages need `fullAdminOnly: true` in `definePageMeta` and a matching rule in the backend.
   - Older products have one SKU with size `DEFAULT` (shown as "no size"); newer ones may have one
     SKU per size. Product summaries carry `maxDiscountPercent`: use it for discount badges, since
     `minPrice` and `minSalePrice` can come from different sizes.

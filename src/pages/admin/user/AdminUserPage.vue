@@ -19,6 +19,7 @@
   >
     <template #form>
       <UiForm as="form" class="grid gap-3 md:grid-cols-3" @submit.prevent="save">
+        <UiAlert v-if="formError" variant="error" class="md:col-span-3">{{ formError }}</UiAlert>
         <UiInput v-model="form.name" placeholder="Họ tên" required label="Họ tên" />
         <UiInput v-model="form.email" type="email" placeholder="Email" required label="Email" />
         <UiInput
@@ -28,13 +29,19 @@
           label="Mật khẩu (không bắt buộc)"
         />
         <UiSelect v-model="form.role" label="Vai trò">
-          <option value="ADMIN">Quản trị viên</option>
+          <!-- Tài khoản tạo lúc khởi động backend có vai trò riêng: giữ nguyên khi chỉ sửa tên. -->
+          <option v-if="form.role === 'super_admin'" value="super_admin">Quản trị viên</option>
+          <option v-else value="ADMIN">Quản trị viên</option>
           <option value="STAFF">Nhân viên</option>
         </UiSelect>
         <UiSelect v-model="form.status" label="Trạng thái">
           <option value="ACTIVE">Đang hoạt động</option>
           <option value="INACTIVE">Ngừng hoạt động</option>
         </UiSelect>
+        <p class="text-sm text-slate-500 md:col-span-3">
+          Nhân viên dùng được mọi phần, trừ nhóm Hệ thống (Tài khoản quản trị, Sao lưu dữ liệu, Nhật
+          ký backend).
+        </p>
         <div class="flex justify-end gap-2 md:col-span-3">
           <UiButton native-type="button" variant="secondary" @click="editing = null">
             Hủy
@@ -78,7 +85,15 @@
 </template>
 
 <script setup lang="ts">
-import { UiButton, UiForm, UiInput, UiPagination, UiSelect, UiTable } from '@/components/ui'
+import {
+  UiAlert,
+  UiButton,
+  UiForm,
+  UiInput,
+  UiPagination,
+  UiSelect,
+  UiTable,
+} from '@/components/ui'
 import RowActions from '@/components/admin/RowActions.vue'
 import { roleLabel, statusLabel } from '@/components/admin/statusLabels'
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -92,6 +107,8 @@ const rows = ref<AdminUser[]>([])
 const pageQuery = usePageQuery()
 const loading = ref(false)
 const error = ref('')
+// Lỗi khi lưu hiện trong form: thông báo của trang nằm sau hộp thoại.
+const formError = ref('')
 const editing = ref<AdminUser | 'new' | null>(null)
 const deleting = ref<AdminUser | null>(null)
 const total = ref(0)
@@ -118,6 +135,7 @@ function badgeClass(status: string) {
     : 'rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600'
 }
 function fill(r?: AdminUser) {
+  formError.value = ''
   Object.assign(form, {
     name: r?.name || '',
     email: r?.email || '',
@@ -164,20 +182,26 @@ function changePage(nextPage: number) {
 async function save() {
   const payload: AdminUserPayload = { ...form }
   if (!payload.password) delete payload.password
+  formError.value = ''
   try {
     if (editing.value === 'new') await adminUserApi.create(payload)
     else if (editing.value) await adminUserApi.update(editing.value.id, payload)
     editing.value = null
     await load()
   } catch (e) {
-    error.value = getErrorMessage(e)
+    formError.value = getErrorMessage(e)
   }
 }
 async function confirmRemove() {
   if (!deleting.value) return
-  await adminUserApi.remove(deleting.value.id)
-  deleting.value = null
-  await load()
+  try {
+    await adminUserApi.remove(deleting.value.id)
+    await load()
+  } catch (e) {
+    error.value = getErrorMessage(e)
+  } finally {
+    deleting.value = null
+  }
 }
 onMounted(load)
 </script>

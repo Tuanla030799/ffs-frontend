@@ -23,6 +23,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   AUTH_REGISTRATION_DISABLED: 'Chức năng đăng ký tài khoản quản trị đang tắt.',
   ADMIN_USER_NOT_FOUND: 'Không tìm thấy tài khoản quản trị.',
   EMAIL_ALREADY_EXISTS: 'Email đã được sử dụng.',
+  LAST_ADMIN_ACCOUNT:
+    'Đây là tài khoản Quản trị viên cuối cùng đang hoạt động nên không thể xoá, khoá hay đổi sang Nhân viên.',
 
   PRODUCT_NOT_FOUND: 'Không tìm thấy sản phẩm.',
   VARIANT_NOT_FOUND: 'Không tìm thấy biến thể.',

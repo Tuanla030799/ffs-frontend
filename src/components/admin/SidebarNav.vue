@@ -51,13 +51,18 @@
   </aside>
 </template>
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
-  adminNavGroups as groups,
   adminStorefrontLink as storefrontLink,
+  visibleAdminNavGroups,
   type AdminNavGroup,
 } from '@/config/adminNav'
+import { useAppStore } from '@/stores/app'
 import { cn } from '@/utils/cn'
+
+const appStore = useAppStore()
+const groups = computed(() => visibleAdminNavGroups(appStore.isFullAdmin))
 
 function showGroupLabel(group: AdminNavGroup) {
   return !(group.items.length === 1 && group.items[0]?.label === group.label)
