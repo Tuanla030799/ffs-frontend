@@ -11,11 +11,14 @@ import {
 // khi BE lỗi bên dưới.
 //
 // 1. Workers Cache (`cache.enabled` trong wrangler.jsonc): Cloudflare trả HTML đã cache trước
-//    khi gọi Worker. Plugin chỉ đặt header cho từng response; khoá cache gồm cả query string
-//    nên link quảng cáo (utm_*, fbclid...) luôn trượt lớp này.
-// 2. Cache API (caches.default, theo từng data center): phục vụ link quảng cáo từ bản HTML của
-//    URL sạch trong 5 phút. Khi Workers Cache tắt, lớp này phục vụ cả URL sạch như trước đây.
-//    Cache API không hoạt động trên *.workers.dev.
+//    khi gọi Worker. Plugin đặt header cho từng response. Khoá cache gồm cả query string nên
+//    link quảng cáo (utm_*, fbclid...) luôn tới Worker; Worker lấy HTML của URL sạch bằng cách
+//    tự gọi lại mình qua `ctx.exports` (lời gọi đó đi qua Workers Cache), nên mọi link quảng cáo
+//    dùng chung bản cache của URL sạch.
+// 2. Cache API (caches.default, theo từng data center): giữ bản HTML để trả khi API lỗi, và
+//    phục vụ link quảng cáo trong 5 phút sau mỗi lần render (không cần gọi vòng; nếu lời gọi
+//    vòng không qua được Workers Cache thì vẫn còn mức cache này). Khi Workers Cache tắt, lớp
+//    này phục vụ cả URL sạch. Cache API không hoạt động trên *.workers.dev.
 //
 // Khi API lỗi lúc render (stale-if-error): bản HTML ở lớp 2 được giữ thêm vài ngày để trả thay
 // cho trang lỗi. Không có bản nào và BE đang lỗi thì trang trả 503 (ở mọi build): Workers Cache
@@ -27,6 +30,8 @@ const LAYER2_KEEP_SECONDS = 3 * 24 * 60 * 60
 // timeout) cho từng khách trong lúc BE đang hỏng.
 const STALE_SHARED_TTL_SECONDS = 60
 const RENDERED_AT_HEADER = 'x-rendered-at'
+// Đánh dấu lời gọi vòng để nó không gọi vòng tiếp.
+const LOOPBACK_HEADER = 'x-edge-loopback'
 
 type EdgeCache = {
   match(request: Request): Promise<Response | undefined>
@@ -36,8 +41,14 @@ type EdgeCache = {
 type CloudflareContext = {
   request?: Request
   env?: Record<string, unknown>
-  context?: { waitUntil(promise: Promise<unknown>): void }
+  context?: {
+    waitUntil(promise: Promise<unknown>): void
+    // Service binding trỏ về chính Worker này (có từ compatibility date 2025-11-17).
+    exports?: { default?: { fetch(request: Request): Promise<Response> } }
+  }
 }
+
+type CacheStatus = 'HIT' | 'MISS' | 'STALE'
 
 type EdgePlan = {
   pathname: string
@@ -49,6 +60,8 @@ type EdgePlan = {
   // Khoá Cache API của bản HTML sạch.
   key?: Request
   hit: boolean
+  // Link quảng cáo đã lấy HTML của URL sạch qua Workers Cache: trạng thái của bản đó.
+  loopback?: CacheStatus
 }
 
 function isFresh(cached: Response) {
@@ -101,6 +114,50 @@ function planRequest(event: H3Event): EdgePlan | undefined {
   return plan
 }
 
+function loopbackStatus(response: Response): CacheStatus {
+  const status = (response.headers.get('cf-cache-status') || '').toUpperCase()
+  if (status === 'STALE' || response.headers.get('x-edge-cache') === 'STALE') return 'STALE'
+  if (status === 'HIT' || status === 'UPDATING' || status === 'REVALIDATED') return 'HIT'
+  return !status && response.headers.has('age') ? 'HIT' : 'MISS'
+}
+
+// Link quảng cáo: Worker tự gọi lại mình bằng URL sạch. Lời gọi qua `ctx.exports` đi qua Workers
+// Cache như request của trình duyệt, nên mọi fbclid/utm dùng chung bản cache của URL sạch (cùng
+// TTL, cùng bị xoá khi admin lưu) và Worker chỉ render khi bản đó chưa có.
+async function fetchCleanPage(event: H3Event, plan: EdgePlan) {
+  const cloudflare = cloudflareContext(event)
+  const request = cloudflare?.request
+  const self = cloudflare?.context?.exports?.default
+  if (!request || typeof self?.fetch !== 'function') return undefined
+  // URL sạch không bao giờ rơi vào đây; kiểm tra thêm để lời gọi vòng không thể lặp.
+  if (request.headers.has(LOOPBACK_HEADER)) return undefined
+
+  try {
+    const response = await self.fetch(
+      new Request(new URL(plan.pathname, request.url), {
+        method: 'GET',
+        headers: { accept: 'text/html', [LOOPBACK_HEADER]: '1' },
+        redirect: 'manual',
+      }),
+    )
+    // Lỗi ở lời gọi vòng: để request này tự render. Riêng 503 do plugin này trả khi BE hỏng (có
+    // header x-edge-cache) thì chuyển tiếp, render lại cũng chỉ chờ API thêm một lần nữa.
+    const ownUnavailable = response.status === 503 && response.headers.has('x-edge-cache')
+    if (response.status >= 500 && !ownUnavailable) return undefined
+
+    const headers: Record<string, string> = {
+      'content-type': response.headers.get('content-type') || 'text/html;charset=utf-8',
+    }
+    const location = response.headers.get('location')
+    if (location) headers.location = location
+    const body = await response.text()
+    plan.loopback = loopbackStatus(response)
+    return { body, statusCode: response.status, headers }
+  } catch {
+    return undefined
+  }
+}
+
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('render:before', async (ctx) => {
     const { event } = ctx
@@ -125,29 +182,37 @@ export default defineNitroPlugin((nitroApp) => {
     event.context.edgePlan = plan
     if (!plan.cacheable) return
 
-    if (plan.tracking) {
-      // Render từ URL sạch: bản HTML ở lớp 2 dùng chung cho mọi link quảng cáo nên không được
-      // chứa query của riêng một khách (Nuxt ghi URL lúc render vào payload.path và client sẽ
-      // dùng lại nó thay cho query thật trên thanh địa chỉ).
-      event._path = plan.pathname
-      event.node.req.url = plan.pathname
+    // Bản ở lớp 2 chỉ dùng cho link quảng cáo, hoặc cho mọi trang khi Workers Cache tắt. URL sạch
+    // tới được Worker lúc Workers Cache bật nghĩa là cache vừa hết hạn hoặc vừa bị xoá: phải
+    // render mới, vì bản ở lớp 2 có thể là HTML cũ và sẽ bị Workers Cache giữ tiếp cả ngày.
+    if (plan.key && (plan.tracking || !plan.workersCache)) {
+      const cached = await edgeCache()!.match(plan.key)
+      if (cached && isFresh(cached)) {
+        plan.hit = true
+        ctx.response = {
+          body: await cached.text(),
+          statusCode: 200,
+          headers: {
+            'content-type': cached.headers.get('content-type') || 'text/html;charset=utf-8',
+          },
+        }
+        return
+      }
     }
+    if (!plan.tracking) return
 
-    // URL sạch tới được Worker nghĩa là Workers Cache vừa hết hạn hoặc vừa bị xoá: phải render
-    // mới, vì bản ở lớp 2 có thể là HTML cũ và sẽ bị Workers Cache giữ tiếp cả ngày.
-    if (!plan.key || (plan.workersCache && !plan.tracking)) return
-
-    const cached = await edgeCache()!.match(plan.key)
-    if (!cached || !isFresh(cached)) return
-
-    plan.hit = true
-    ctx.response = {
-      body: await cached.text(),
-      statusCode: 200,
-      headers: {
-        'content-type': cached.headers.get('content-type') || 'text/html;charset=utf-8',
-      },
+    if (plan.workersCache) {
+      const shared = await fetchCleanPage(event, plan)
+      if (shared) {
+        ctx.response = shared
+        return
+      }
     }
+    // Không gọi vòng được: render từ URL sạch. Bản HTML dùng chung cho mọi link quảng cáo nên
+    // không được chứa query của riêng một khách (Nuxt ghi URL lúc render vào payload.path và
+    // client sẽ dùng lại nó thay cho query thật trên thanh địa chỉ).
+    event._path = plan.pathname
+    event.node.req.url = plan.pathname
   })
 
   nitroApp.hooks.hook('render:response', async (response, { event }) => {
@@ -157,7 +222,8 @@ export default defineNitroPlugin((nitroApp) => {
 
     // API lỗi lúc render: trang vẫn trả 200 kèm thông báo lỗi hoặc thiếu nội dung. 404 không
     // tính: sản phẩm, bài viết đã xoá không được hiện lại từ bản cũ.
-    const failed = statusCode === 200 && Boolean(event.context.skipEdgeCache) && !plan?.hit
+    const reused = Boolean(plan?.hit || plan?.loopback)
+    const failed = statusCode === 200 && Boolean(event.context.skipEdgeCache) && !reused
     let stale = false
     if (failed && plan?.cacheable && plan.key) {
       const copy = await edgeCache()!
@@ -187,12 +253,21 @@ export default defineNitroPlugin((nitroApp) => {
       !renderedHeaders.has('set-cookie')
 
     const headers: Record<string, string> = {}
-    if (plan.key) headers['x-edge-cache'] = stale ? 'STALE' : plan.hit ? 'HIT' : 'MISS'
+    // `x-edge-cache-layer` cho biết bản HTML dùng lại lấy từ đâu: Workers Cache (gọi vòng) hay
+    // Cache API.
+    if (plan.loopback) {
+      headers['x-edge-cache'] = plan.loopback
+      headers['x-edge-cache-layer'] = 'workers-cache'
+    } else if (plan.key) {
+      headers['x-edge-cache'] = stale ? 'STALE' : plan.hit ? 'HIT' : 'MISS'
+      if (stale || plan.hit) headers['x-edge-cache-layer'] = 'cache-api'
+    }
     if (plan.workersCache) {
       // Mọi response HTML phải nói rõ có cache hay không: thiếu Cache-Control thì Workers Cache
       // tự giữ 200 trong 2 giờ. `Cloudflare-CDN-Cache-Control` chỉ dành cho edge và được ưu tiên
       // hơn Cache-Control; trình duyệt luôn hỏi lại edge để thấy nội dung ngay sau khi xoá cache.
-      // Admin, checkout, trang có bộ lọc, link quảng cáo và trang lỗi không bao giờ vào lớp này.
+      // Admin, checkout, trang có bộ lọc và trang lỗi không bao giờ vào lớp này; response của link
+      // quảng cáo cũng không (mỗi fbclid là một khoá), nó chỉ dùng lại bản của URL sạch.
       const shared = (storable || stale) && !plan.tracking
       // `stale-if-error`: Worker lỗi (ném lỗi, 5xx) lúc làm mới thì Cloudflare trả tiếp bản đã hết
       // hạn, tối đa bằng thời gian giữ bản ở lớp 2.
@@ -202,10 +277,10 @@ export default defineNitroPlugin((nitroApp) => {
         ? `public, max-age=${sharedTtl}, stale-if-error=${LAYER2_KEEP_SECONDS}`
         : 'no-store'
     }
-    if (unavailable) headers['cache-control'] = 'no-store'
+    if (unavailable || statusCode === 503) headers['cache-control'] = 'no-store'
     response.headers = { ...response.headers, ...headers }
 
-    if (!storable || !plan.key || plan.hit) return
+    if (!storable || !plan.key || reused) return
 
     const put = edgeCache()!.put(
       plan.key,
