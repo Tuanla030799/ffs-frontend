@@ -9,7 +9,10 @@
       <p class="text-sm font-bold tracking-[0.18em] text-black/45 uppercase">Đã nhận đơn hàng</p>
       <h1 class="mt-3 text-3xl leading-tight font-black text-black md:text-5xl">Cảm ơn bạn</h1>
       <p class="mx-auto mt-5 max-w-2xl text-base leading-8 text-black/60">
-        Shop đã nhận thông tin và sẽ liên hệ xác nhận đơn trong thời gian sớm nhất.
+        Shop đã nhận thông tin đặt hàng. Bạn nhắn Instagram
+        <InstagramLink position="order_success" />
+        {{ orderCode ? 'kèm mã đơn bên dưới' : '' }} để được tư vấn chi tiết và hoàn tất đơn hàng
+        nhanh chóng nhé.
       </p>
       <p v-if="orderCode" class="mt-5 text-sm font-bold text-black/55">
         Mã đơn: <span class="text-black">{{ orderCode }}</span>
@@ -27,6 +30,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BreadcrumbNav from '@/components/common/BreadcrumbNav.vue'
+import InstagramLink from '@/components/storefront/InstagramLink.vue'
 import { UiButton } from '@/components/ui'
 
 const route = useRoute()

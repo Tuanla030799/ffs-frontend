@@ -159,7 +159,7 @@
           <div>
             <h2 class="text-base font-black text-black">Thông tin liên hệ / giao hàng</h2>
             <p class="mt-1 text-sm leading-6 text-black/55">
-              Shop sẽ liên hệ xác nhận đơn sau khi nhận thông tin.
+              Bạn điền thông tin, bấm Đặt hàng rồi nhắn Instagram của shop để hoàn tất đơn nhé.
             </p>
           </div>
 
@@ -315,19 +315,7 @@
             <p>Giá giày tuỳ size và thời điểm.</p>
             <p>
               Bạn liên hệ Instagram
-              <a
-                :href="INSTAGRAM_URL"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="font-semibold text-black underline underline-offset-2 hover:opacity-60 focus-visible:ring-2 focus-visible:ring-black focus-visible:outline-none"
-                @click="
-                  trackFeature('click_instagram', {
-                    link_url: INSTAGRAM_URL,
-                    link_position: 'checkout',
-                  })
-                "
-                >The Pocket Shoes</a
-              >
+              <InstagramLink position="checkout" />
               để tư vấn chi tiết và hoàn tất đơn hàng nhanh chóng nhé.
             </p>
           </div>
@@ -341,6 +329,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BreadcrumbNav from '@/components/common/BreadcrumbNav.vue'
+import InstagramLink from '@/components/storefront/InstagramLink.vue'
 import StorefrontImage from '@/components/storefront/StorefrontImage.vue'
 import {
   UiAlert,
@@ -361,7 +350,6 @@ import {
 import { useCart, type CartItem } from '@/composables/useCart'
 import { isNotFoundError } from '@/composables/useNotFoundStatus'
 import { useToast } from '@/composables/useToast'
-import { INSTAGRAM_URL } from '@/config/brand'
 import { resolveFileUrl } from '@/lib/fileUrl'
 import { productApi } from '@/modules/catalog/product/api'
 import {
@@ -770,7 +758,11 @@ async function submitOrder() {
       items: purchasedItems,
     })
     clearCart()
-    toast.push('Shop đã nhận thông tin và sẽ liên hệ xác nhận.', 'success', 'Đặt hàng thành công')
+    toast.push(
+      'Bạn nhắn Instagram của shop để hoàn tất đơn hàng nhé.',
+      'success',
+      'Đặt hàng thành công',
+    )
     await router.push({
       name: 'order-success',
       query: { code: order.orderCode || order.id },
