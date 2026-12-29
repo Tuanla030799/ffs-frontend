@@ -265,7 +265,7 @@ trống ở `cloudflare-preview` và khi chạy local để dữ liệu test kh�
     | `apply_coupon`                                                                                    | Backend trả kết quả kiểm tra mã giảm giá (`coupon_valid`)              |
     | `purchase`                                                                                        | Tạo đơn thành công: mã đơn, tổng tiền, mã giảm giá, sản phẩm           |
     | `click_banner_buy`, `click_banner_pdf`                                                            | Bấm hai nút trên banner trang chủ                                      |
-    | `click_facebook`, `click_instagram`, `click_tiktok`                                               | Bấm link mạng xã hội ở footer và trang Về chúng tôi                    |
+    | `click_facebook`, `click_instagram`, `click_tiktok`                                               | Bấm link mạng xã hội ở footer, trang Về chúng tôi, đặt hàng            |
     | `open_menu`, `open_faq`                                                                           | Mở menu trên điện thoại; mở một câu hỏi thường gặp                     |
     | `click_external_product`                                                                          | Bấm một sản phẩm liên kết (`link_position`: `home`, `product`, `blog`) |
 

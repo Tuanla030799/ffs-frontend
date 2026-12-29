@@ -311,9 +311,26 @@
           >
             Đặt hàng
           </UiButton>
-          <p class="mt-3 text-xs leading-5 text-black/45">
-            Thanh toán khi nhận hàng (COD). Shop sẽ gọi xác nhận trước khi giao.
-          </p>
+          <div class="mt-3 text-xs leading-5 text-black/60">
+            <p>Giá giày tuỳ size và thời điểm.</p>
+            <p>
+              Bạn liên hệ Instagram
+              <a
+                :href="INSTAGRAM_URL"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="font-semibold text-black underline underline-offset-2 hover:opacity-60 focus-visible:ring-2 focus-visible:ring-black focus-visible:outline-none"
+                @click="
+                  trackFeature('click_instagram', {
+                    link_url: INSTAGRAM_URL,
+                    link_position: 'checkout',
+                  })
+                "
+                >The Pocket Shoes</a
+              >
+              để tư vấn chi tiết và hoàn tất đơn hàng nhanh chóng nhé.
+            </p>
+          </div>
         </section>
       </aside>
     </div>
@@ -344,6 +361,7 @@ import {
 import { useCart, type CartItem } from '@/composables/useCart'
 import { isNotFoundError } from '@/composables/useNotFoundStatus'
 import { useToast } from '@/composables/useToast'
+import { INSTAGRAM_URL } from '@/config/brand'
 import { resolveFileUrl } from '@/lib/fileUrl'
 import { productApi } from '@/modules/catalog/product/api'
 import {
