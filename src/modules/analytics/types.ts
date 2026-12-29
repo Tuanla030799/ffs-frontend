@@ -47,14 +47,32 @@ export interface TrafficEvent {
   visitors: number
 }
 
-// Một dòng trong bảng xếp hạng của trang Tổng quan (trang được xem, tính năng được dùng).
+// Vị trí của khách, Google đoán theo địa chỉ IP. `countryId`: mã ISO 3166-1 alpha-2; `region`: tên
+// tỉnh/thành bằng tiếng Anh; là "(not set)" khi Google không xác định được.
+export interface TrafficLocation {
+  countryId: string
+  region: string
+  visitors: number
+  sessions: number
+}
+
+// Nơi dẫn khách tới website: tên miền, giá trị `utm_source` hoặc "(direct)".
+export interface TrafficSource {
+  source: string
+  visitors: number
+  sessions: number
+}
+
+// Một dòng trong bảng xếp hạng của trang Tổng quan (trang được xem, tính năng được dùng, vị trí và
+// nguồn của khách).
 export interface TrafficRankItem {
   key: string
   label: string
   // Đường dẫn trên storefront; để trống thì dòng không có link.
   href?: string
+  // Con số chính dùng để xếp hạng, và con số phụ hiện bên dưới (mặc định là số khách).
   count: number
-  visitors: number
+  secondary: number
 }
 
 export interface TrafficReport {
@@ -73,5 +91,8 @@ export interface TrafficReport {
   previousEngagement: TrafficEngagement | null
   // Mọi sự kiện GA4 ghi nhận trong kỳ, kể cả sự kiện tự động (`page_view`, `session_start`...).
   events: TrafficEvent[] | null
+  // Cũng là `null` như trên, nhưng thuộc một lần gọi Google khác.
+  locations: TrafficLocation[] | null
+  sources: TrafficSource[] | null
   generatedAt: string
 }

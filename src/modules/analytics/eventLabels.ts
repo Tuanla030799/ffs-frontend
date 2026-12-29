@@ -47,7 +47,7 @@ export function rankFeatureEvents(events: TrafficEvent[]): TrafficRankItem[] {
               key: event.name,
               label: FEATURE_EVENT_LABELS[event.name],
               count: event.count,
-              visitors: event.visitors,
+              secondary: event.visitors,
             },
           ]
         : [],

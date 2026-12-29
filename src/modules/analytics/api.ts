@@ -3,8 +3,10 @@ import { ApiError, type ApiEnvelope } from '@/types/http'
 import type {
   TrafficEngagement,
   TrafficEvent,
+  TrafficLocation,
   TrafficRangeDays,
   TrafficReport,
+  TrafficSource,
   TrafficTopPage,
   TrafficTotals,
 } from './types'
@@ -63,6 +65,25 @@ function normalizeEvents(value: unknown): TrafficEvent[] | null {
     }))
 }
 
+function normalizeLocations(value: unknown): TrafficLocation[] | null {
+  if (!Array.isArray(value)) return null
+  return asRecords(value).map((item) => ({
+    countryId: String(item.countryId || ''),
+    region: String(item.region || ''),
+    visitors: toNumber(item.visitors),
+    sessions: toNumber(item.sessions),
+  }))
+}
+
+function normalizeSources(value: unknown): TrafficSource[] | null {
+  if (!Array.isArray(value)) return null
+  return asRecords(value).map((item) => ({
+    source: String(item.source || ''),
+    visitors: toNumber(item.visitors),
+    sessions: toNumber(item.sessions),
+  }))
+}
+
 // Chuẩn hoá phòng thủ: khi `configured: false` BE có thể bỏ trống các phần còn lại, nên thiếu
 // field nào thì coi như 0/rỗng thay vì để biểu đồ nhận `undefined`/`NaN`.
 function normalizeTraffic(data: unknown, requestedDays: number): TrafficReport {
@@ -93,6 +114,8 @@ function normalizeTraffic(data: unknown, requestedDays: number): TrafficReport {
     engagement: normalizeEngagement(row.engagement),
     previousEngagement: normalizeEngagement(row.previousEngagement),
     events: normalizeEvents(row.events),
+    locations: normalizeLocations(row.locations),
+    sources: normalizeSources(row.sources),
     generatedAt: String(row.generatedAt || ''),
   }
 }

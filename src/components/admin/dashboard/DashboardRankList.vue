@@ -58,7 +58,7 @@
             <span class="font-normal text-[var(--ui-text-soft)]">{{ unit }}</span>
           </p>
           <p class="mt-0.5 text-xs text-[var(--ui-text-soft)] tabular-nums">
-            {{ formatCount(row.visitors) }} khách
+            {{ formatCount(row.secondary) }} {{ secondaryUnit }}
           </p>
         </div>
       </li>
@@ -94,12 +94,20 @@ const props = withDefaults(
     items: TrafficRankItem[]
     // Đơn vị đi sau con số chính, ví dụ "lượt xem".
     unit?: string
+    secondaryUnit?: string
     emptyText?: string
     wide?: boolean
     // Số dòng hiện sẵn; nhiều hơn thì có nút xem tất cả.
     limit?: number
   }>(),
-  { description: '', unit: 'lượt xem', emptyText: 'Chưa có dữ liệu.', wide: false, limit: 10 },
+  {
+    description: '',
+    unit: 'lượt xem',
+    secondaryUnit: 'khách',
+    emptyText: 'Chưa có dữ liệu.',
+    wide: false,
+    limit: 10,
+  },
 )
 
 const expanded = ref(false)
@@ -114,7 +122,7 @@ const rows = computed(() =>
     // Chỉ tạo link cho đường dẫn nội bộ của storefront (bắt đầu bằng một dấu "/").
     href: item.href && /^\/(?!\/)/.test(item.href) ? item.href : '',
     count: item.count,
-    visitors: item.visitors,
+    secondary: item.secondary,
     width: maxCount.value ? (item.count / maxCount.value) * 100 : 0,
   })),
 )

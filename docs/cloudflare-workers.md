@@ -274,7 +274,8 @@ trống ở `cloudflare-preview` và khi chạy local để dữ liệu test kh�
   - Không sự kiện nào mang tên, số điện thoại, email hay địa chỉ của khách.
 
 - Trang Tổng quan của admin đọc lại số liệu qua backend (`GET /admin/analytics/traffic`): lượt xem,
-  khách, phiên, thời gian ở lại, khách quay lại, và bảng "Tính năng được dùng nhiều nhất" xếp hạng
+  khách, phiên, thời gian ở lại, khách quay lại, khách ở tỉnh/thành nào và đến từ nguồn nào (đặt tên
+  tiếng Việt ở `src/modules/analytics/origins.ts`), và bảng "Tính năng được dùng nhiều nhất" xếp hạng
   đúng các sự kiện tính năng ở trên. Sự kiện chỉ có số liệu từ ngày bản FE gửi nó được deploy.
 
 - Giá trị được bake lúc build và ghi đè bằng Worker var lúc chạy như các biến khác. Đổi ID cần

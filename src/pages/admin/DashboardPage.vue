@@ -36,8 +36,9 @@
         <div class="min-w-0 flex-1 basis-64">
           <h3 class="font-semibold">Chưa kết nối Google Analytics</h3>
           <p class="mt-1 text-[var(--ui-text-muted)]">
-            Thống kê lượt truy cập, thời gian khách ở lại, tính năng được dùng nhiều nhất, sản phẩm
-            và bài viết được xem nhiều nhất sẽ hiển thị tại đây sau khi hoàn tất các bước sau:
+            Thống kê lượt truy cập, thời gian khách ở lại, khách đến từ đâu, tính năng được dùng
+            nhiều nhất, sản phẩm và bài viết được xem nhiều nhất sẽ hiển thị tại đây sau khi hoàn
+            tất các bước sau:
           </p>
           <ol class="mt-2 list-decimal space-y-1 pl-5 text-[var(--ui-text)]">
             <li>Tạo property Google Analytics 4 (GA4) cho website.</li>
@@ -104,6 +105,35 @@
           :points="dailyPoints"
         />
       </UiCard>
+
+      <!-- Không lấy được vị trí (`null`) thì ẩn bản đồ: tô xám cả nước trông như không có khách. -->
+      <div class="grid gap-4" :class="report.locations && 'lg:grid-cols-2'">
+        <div v-if="report.locations" class="min-w-0">
+          <DashboardVisitorMap
+            :items="locationRows"
+            :description="`${periodLabel} · màu càng đậm càng nhiều khách`"
+          />
+        </div>
+        <div class="min-w-0">
+          <DashboardRankList
+            title="Khách ở tỉnh/thành nào"
+            :description="`${periodLabel} · theo 34 tỉnh/thành hiện nay. Google ước lượng theo địa chỉ mạng, khách dùng 4G/5G có thể bị tính sang tỉnh khác.`"
+            :items="locationRows"
+            unit="khách"
+            secondary-unit="phiên"
+            :empty-text="originEmptyText(report.locations)"
+          />
+        </div>
+      </div>
+
+      <DashboardRankList
+        wide
+        title="Khách đến từ nguồn nào"
+        :description="`${periodLabel} · trang hoặc ứng dụng dẫn khách tới website`"
+        :items="sourceRows"
+        unit="phiên"
+        :empty-text="originEmptyText(report.sources)"
+      />
 
       <!-- Số lần khách dùng từng tính năng trên storefront (sự kiện GA4 trong events.ts). -->
       <DashboardRankList
@@ -177,6 +207,7 @@ import { computed, onMounted, ref } from 'vue'
 import DashboardRankList from '@/components/admin/dashboard/DashboardRankList.vue'
 import DashboardStatTile from '@/components/admin/dashboard/DashboardStatTile.vue'
 import DashboardTrendChart from '@/components/admin/dashboard/DashboardTrendChart.vue'
+import DashboardVisitorMap from '@/components/admin/dashboard/DashboardVisitorMap.vue'
 import { UiAlert, UiButton, UiCard, UiSkeleton } from '@/components/ui'
 import { formatLocalDateTime } from '@/lib/dateTime'
 import {
@@ -193,6 +224,7 @@ import {
   formatPercent,
   periodChange,
 } from '@/modules/analytics/helpers'
+import { rankLocations, rankSources } from '@/modules/analytics/origins'
 import {
   TRAFFIC_RANGE_OPTIONS,
   type TrafficRangeDays,
@@ -393,6 +425,15 @@ const featureEmptyText = computed(() =>
     : 'Chưa lấy được số liệu thao tác của khách. Vui lòng tải lại sau ít phút.',
 )
 
+const locationRows = computed(() => rankLocations(report.value?.locations ?? []))
+const sourceRows = computed(() => rankSources(report.value?.sources ?? []))
+
+function originEmptyText(rows: unknown[] | null) {
+  return rows
+    ? 'Chưa ghi nhận phiên truy cập nào trong khoảng thời gian này.'
+    : 'Chưa lấy được số liệu này. Vui lòng tải lại sau ít phút.'
+}
+
 function pageRows(pages: TrafficTopPage[]): TrafficRankItem[] {
   return pages.map((page, index) => ({
     key: `${index}-${page.slug}`,
@@ -400,7 +441,7 @@ function pageRows(pages: TrafficTopPage[]): TrafficRankItem[] {
     label: page.name || page.slug || page.path || 'Không rõ',
     href: page.path,
     count: page.views,
-    visitors: page.visitors,
+    secondary: page.visitors,
   }))
 }
 
