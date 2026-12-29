@@ -29,6 +29,7 @@ export const FEATURE_EVENT_LABELS: Record<FeatureEventName, string> = {
   click_tiktok: 'Mở trang TikTok của shop',
   open_menu: 'Mở menu trên điện thoại',
   open_faq: 'Mở một câu hỏi thường gặp',
+  click_external_product: 'Bấm sản phẩm liên kết',
 }
 
 function isFeatureEvent(name: string): name is FeatureEventName {

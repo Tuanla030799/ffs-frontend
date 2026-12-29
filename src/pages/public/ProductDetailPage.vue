@@ -268,6 +268,9 @@
         </UiTabs>
       </section>
 
+      <ExternalProductList :products="externalProducts" placement="PRODUCT" />
+      <DisplayUnit :key="slug" />
+
       <UiModal
         :open="sizeGuideOpen"
         title="Hướng dẫn chọn size"
@@ -307,6 +310,8 @@ import 'swiper/css'
 import addCartIcon from '@/assets/icons/add-cart.svg'
 import BreadcrumbNav from '@/components/common/BreadcrumbNav.vue'
 import SafeHtmlContent from '@/components/common/SafeHtmlContent.vue'
+import DisplayUnit from '@/components/storefront/DisplayUnit.vue'
+import ExternalProductList from '@/components/storefront/ExternalProductList.vue'
 import ProductPurchaseShippingInfo from '@/components/storefront/ProductPurchaseShippingInfo.vue'
 import StorefrontImage from '@/components/storefront/StorefrontImage.vue'
 import { UiButton, UiModal, UiSkeleton, UiTabs, UiTag } from '@/components/ui'
@@ -317,6 +322,7 @@ import {
   trackViewItem,
 } from '@/composables/useAnalytics'
 import { addToCart, getCartItemQuantity } from '@/composables/useCart'
+import { useExternalProducts } from '@/composables/useExternalProducts'
 import { useToast } from '@/composables/useToast'
 import { resolveFileUrl } from '@/lib/fileUrl'
 import { normalizeRichTextInput } from '@/lib/richText'
@@ -365,6 +371,7 @@ const infoTabs = [
   { key: 'description', label: 'Mô tả sản phẩm' },
   { key: 'purchase-shipping', label: 'Cách mua hàng và hình thức vận chuyển' },
 ]
+const externalProducts = useExternalProducts('PRODUCT')
 const {
   data: product,
   pending: loading,

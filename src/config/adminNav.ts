@@ -7,6 +7,7 @@ import {
   Image,
   Layers,
   LayoutDashboard,
+  Link2,
   MessageSquareQuote,
   Newspaper,
   Package,
@@ -62,6 +63,7 @@ export const adminNavGroups: AdminNavGroup[] = [
       { label: 'Trang nội dung', to: '/admin/pages', icon: FileText },
       { label: 'Câu hỏi thường gặp', to: '/admin/faqs', icon: CircleHelp },
       { label: 'Feedback khách hàng', to: '/admin/feedbacks', icon: MessageSquareQuote },
+      { label: 'Sản phẩm liên kết', to: '/admin/external-products', icon: Link2 },
     ],
   },
   {

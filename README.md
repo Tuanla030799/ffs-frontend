@@ -63,11 +63,14 @@ NUXT_PUBLIC_API_TIMEOUT=15000
 NUXT_PUBLIC_FILE_BASE_URL=
 NUXT_PUBLIC_SITE_URL=http://thepocketshoes.store
 NUXT_PUBLIC_GA_MEASUREMENT_ID=
+NUXT_PUBLIC_ADSENSE_CLIENT_ID=
+NUXT_PUBLIC_ADSENSE_SLOT_ID=
 FRONTEND_HTTP_PORT=80
 ```
 
 `NUXT_PUBLIC_GA_MEASUREMENT_ID` là Measurement ID của Google Analytics 4 (`G-XXXXXXXXXX`). Để trống
-thì tắt tracking và không tải `gtag.js`.
+thì tắt tracking và không tải `gtag.js`. Hai biến `NUXT_PUBLIC_ADSENSE_*` bật quảng cáo Google AdSense;
+để trống thì không có quảng cáo.
 
 Khi chạy local không có reverse proxy, đặt `NUXT_PUBLIC_API_BASE_URL` là URL đầy đủ của BE, ví dụ
 `https://api.example.com/api`.

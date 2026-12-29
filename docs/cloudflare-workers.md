@@ -62,6 +62,8 @@ secrets vào `NUXT_PUBLIC_*`.
 | `NUXT_PUBLIC_FILE_BASE_URL`     | để trống hoặc origin kho ảnh      | Origin phục vụ `/files/...`. Để trống thì dùng origin của `NUXT_PUBLIC_API_BASE_URL`. Không thêm `/files` (nếu lỡ thêm, `resolveFileUrl` vẫn không ghép trùng `/files/files`). |
 | `NUXT_PUBLIC_SITE_URL`          | `https://thepocketshoes.store`    | Domain FE cho canonical, `og:url`, `og:image`, `robots.txt`, `sitemap.xml`.                                                                                                    |
 | `NUXT_PUBLIC_GA_MEASUREMENT_ID` | để trống hoặc `G-XXXXXXXXXX`      | Measurement ID của Google Analytics 4. Để trống (mặc định): tắt tracking, không tải `gtag.js`. Xem mục Google Analytics.                                                       |
+| `NUXT_PUBLIC_ADSENSE_CLIENT_ID` | để trống hoặc `ca-pub-` + 16 số   | Mã tài khoản Google AdSense. Để trống (mặc định): không có quảng cáo. Xem mục Google AdSense.                                                                                  |
+| `NUXT_PUBLIC_ADSENSE_SLOT_ID`   | để trống hoặc dãy số              | Mã đơn vị quảng cáo. Để trống: chưa hiện quảng cáo dù đã có mã tài khoản.                                                                                                      |
 
 Cách giá trị đến Worker:
 
@@ -86,6 +88,8 @@ NUXT_PUBLIC_API_TIMEOUT=15000
 NUXT_PUBLIC_FILE_BASE_URL=
 NUXT_PUBLIC_SITE_URL=https://thepocketshoes.store
 NUXT_PUBLIC_GA_MEASUREMENT_ID=
+NUXT_PUBLIC_ADSENSE_CLIENT_ID=
+NUXT_PUBLIC_ADSENSE_SLOT_ID=
 ```
 
 ## Yêu cầu CORS ở BE
@@ -248,21 +252,22 @@ trống ở `cloudflare-preview` và khi chạy local để dữ liệu test kh�
   - Sự kiện tính năng, gửi bằng `trackFeature` mỗi lần khách dùng một tính năng. Danh sách tên nằm
     ở `src/modules/analytics/events.ts`, nhãn tiếng Việt ở `eventLabels.ts`:
 
-    | Sự kiện                                                                                           | Khi nào gửi                                                      |
-    | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-    | `search`                                                                                          | Gửi ô tìm kiếm ở header với từ khoá khác rỗng                    |
-    | `filter_category`, `filter_brand`, `filter_gender`, `filter_size`, `filter_color`, `filter_price` | Chọn thêm một giá trị trong bộ lọc sản phẩm (bỏ chọn không tính) |
-    | `sort_products`                                                                                   | Đổi cách sắp xếp danh sách sản phẩm                              |
-    | `select_color`, `select_size`                                                                     | Chọn màu, chọn size khác với lựa chọn hiện tại                   |
-    | `view_product_image`                                                                              | Lần đầu bấm ảnh nhỏ, mũi tên hoặc vuốt ảnh của một sản phẩm      |
-    | `view_size_guide`, `view_shipping_info`                                                           | Mở hướng dẫn chọn size; mở tab cách mua hàng và vận chuyển       |
-    | `add_to_cart`, `remove_from_cart`                                                                 | Thêm vào giỏ thành công; bấm "Xóa" ở trang đặt hàng              |
-    | `open_cart`                                                                                       | Bấm biểu tượng giỏ hàng ở header                                 |
-    | `apply_coupon`                                                                                    | Backend trả kết quả kiểm tra mã giảm giá (`coupon_valid`)        |
-    | `purchase`                                                                                        | Tạo đơn thành công: mã đơn, tổng tiền, mã giảm giá, sản phẩm     |
-    | `click_banner_buy`, `click_banner_pdf`                                                            | Bấm hai nút trên banner trang chủ                                |
-    | `click_facebook`, `click_instagram`, `click_tiktok`                                               | Bấm link mạng xã hội ở footer và trang Về chúng tôi              |
-    | `open_menu`, `open_faq`                                                                           | Mở menu trên điện thoại; mở một câu hỏi thường gặp               |
+    | Sự kiện                                                                                           | Khi nào gửi                                                            |
+    | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+    | `search`                                                                                          | Gửi ô tìm kiếm ở header với từ khoá khác rỗng                          |
+    | `filter_category`, `filter_brand`, `filter_gender`, `filter_size`, `filter_color`, `filter_price` | Chọn thêm một giá trị trong bộ lọc sản phẩm (bỏ chọn không tính)       |
+    | `sort_products`                                                                                   | Đổi cách sắp xếp danh sách sản phẩm                                    |
+    | `select_color`, `select_size`                                                                     | Chọn màu, chọn size khác với lựa chọn hiện tại                         |
+    | `view_product_image`                                                                              | Lần đầu bấm ảnh nhỏ, mũi tên hoặc vuốt ảnh của một sản phẩm            |
+    | `view_size_guide`, `view_shipping_info`                                                           | Mở hướng dẫn chọn size; mở tab cách mua hàng và vận chuyển             |
+    | `add_to_cart`, `remove_from_cart`                                                                 | Thêm vào giỏ thành công; bấm "Xóa" ở trang đặt hàng                    |
+    | `open_cart`                                                                                       | Bấm biểu tượng giỏ hàng ở header                                       |
+    | `apply_coupon`                                                                                    | Backend trả kết quả kiểm tra mã giảm giá (`coupon_valid`)              |
+    | `purchase`                                                                                        | Tạo đơn thành công: mã đơn, tổng tiền, mã giảm giá, sản phẩm           |
+    | `click_banner_buy`, `click_banner_pdf`                                                            | Bấm hai nút trên banner trang chủ                                      |
+    | `click_facebook`, `click_instagram`, `click_tiktok`                                               | Bấm link mạng xã hội ở footer và trang Về chúng tôi                    |
+    | `open_menu`, `open_faq`                                                                           | Mở menu trên điện thoại; mở một câu hỏi thường gặp                     |
+    | `click_external_product`                                                                          | Bấm một sản phẩm liên kết (`link_position`: `home`, `product`, `blog`) |
 
   - Mỗi tính năng là một tên sự kiện riêng vì GA4 chỉ thống kê theo tham số khi tham số đó đã được
     đăng ký làm custom dimension, còn tên sự kiện thì đọc được ngay.
@@ -276,6 +281,24 @@ trống ở `cloudflare-preview` và khi chạy local để dữ liệu test kh�
   deploy lại; bản deploy mới có cache riêng nên HTML mang ID cũ không còn được trả.
 - Chưa có banner xin đồng ý cookie (Consent Mode). Cần quyết định trước khi chạy quảng cáo hoặc phục
   vụ khách ở khu vực yêu cầu (EU/EEA).
+
+## Google AdSense
+
+Tắt mặc định. Bật bằng hai biến ở GitHub Environment `cloudflare-production` rồi deploy lại:
+
+1. Đặt `NUXT_PUBLIC_ADSENSE_CLIENT_ID` (`ca-pub-` và 16 chữ số) rồi deploy. Lúc này website có thẻ
+   `google-adsense-account` và `/ads.txt` để Google xác minh, chưa có quảng cáo nào.
+2. Khi AdSense duyệt website, tạo một đơn vị quảng cáo hiển thị (Display ad, kích thước Responsive),
+   đặt mã của nó vào `NUXT_PUBLIC_ADSENSE_SLOT_ID` rồi deploy lại.
+
+- Quảng cáo nằm ở cuối trang chủ, cuối trang sản phẩm và cuối bài viết
+  (`src/components/storefront/DisplayUnit.vue`). Script của Google chỉ tải khi khách cuộn gần tới ô
+  đó. Không có quảng cáo phù hợp hoặc bị trình chặn quảng cáo chặn thì ô tự ẩn.
+- **Không bật Auto ads** trong tài khoản AdSense: script vẫn còn trong tab khi khách chuyển sang
+  trang đặt hàng, nên Auto ads có thể chèn quảng cáo vào đó.
+- Quảng cáo dùng cookie của Google: trang Chính sách bảo mật (admin, mục Trang nội dung) phải nói rõ
+  điều này. Khách ở EU/EEA, Anh, Thuỵ Sĩ cần banner xin đồng ý cookie, website chưa có.
+- Để trống cả hai biến ở `cloudflare-preview` và khi chạy local.
 
 ## Ảnh và đường dẫn file
 
@@ -343,10 +366,10 @@ không tính vào CPU của Worker nhưng có thể chạm timeout 15 giây củ
 
 Cấu hình cần tạo trong GitHub (Settings → Environments), không ghi token vào repo:
 
-| Environment             | Secrets                                         | Variables                                                                                                                                              |
-| ----------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `cloudflare-preview`    | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | `NUXT_PUBLIC_API_BASE_URL`, `NUXT_PUBLIC_API_TIMEOUT`, `NUXT_PUBLIC_FILE_BASE_URL`, `NUXT_PUBLIC_SITE_URL`, `NUXT_PUBLIC_GA_MEASUREMENT_ID` (tuỳ chọn) |
-| `cloudflare-production` | như trên (nên bật Required reviewers)           | như trên                                                                                                                                               |
+| Environment             | Secrets                                         | Variables                                                                                                                                                                                                                                               |
+| ----------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cloudflare-preview`    | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | `NUXT_PUBLIC_API_BASE_URL`, `NUXT_PUBLIC_API_TIMEOUT`, `NUXT_PUBLIC_FILE_BASE_URL`, `NUXT_PUBLIC_SITE_URL`, `NUXT_PUBLIC_GA_MEASUREMENT_ID` (tuỳ chọn), `NUXT_PUBLIC_ADSENSE_CLIENT_ID`, `NUXT_PUBLIC_ADSENSE_SLOT_ID` (tuỳ chọn, chỉ đặt ở production) |
+| `cloudflare-production` | như trên (nên bật Required reviewers)           | như trên                                                                                                                                                                                                                                                |
 
 API token tối thiểu (Cloudflare → My Profile → API Tokens → Custom token):
 
@@ -365,6 +388,8 @@ API token tối thiểu (Cloudflare → My Profile → API Tokens → Custom tok
      export NUXT_PUBLIC_API_TIMEOUT=15000
      export NUXT_PUBLIC_FILE_BASE_URL=
      export NUXT_PUBLIC_SITE_URL=https://thepocketshoes.store
+     export NUXT_PUBLIC_ADSENSE_CLIENT_ID=   # ca-pub-... khi đã có AdSense; trống = tắt
+     export NUXT_PUBLIC_ADSENSE_SLOT_ID=
      export NUXT_PUBLIC_GA_MEASUREMENT_ID=   # G-XXXXXXXXXX khi đã có Google Analytics; trống = tắt
      npm run build:cf
      node scripts/carry-over-assets.mjs   # giữ chunk /_nuxt của các bản trước
@@ -373,7 +398,9 @@ API token tối thiểu (Cloudflare → My Profile → API Tokens → Custom tok
        --var NUXT_PUBLIC_API_TIMEOUT:$NUXT_PUBLIC_API_TIMEOUT \
        --var NUXT_PUBLIC_FILE_BASE_URL:$NUXT_PUBLIC_FILE_BASE_URL \
        --var NUXT_PUBLIC_SITE_URL:$NUXT_PUBLIC_SITE_URL \
-       --var NUXT_PUBLIC_GA_MEASUREMENT_ID:$NUXT_PUBLIC_GA_MEASUREMENT_ID
+       --var NUXT_PUBLIC_GA_MEASUREMENT_ID:$NUXT_PUBLIC_GA_MEASUREMENT_ID \
+       --var NUXT_PUBLIC_ADSENSE_CLIENT_ID:$NUXT_PUBLIC_ADSENSE_CLIENT_ID \
+       --var NUXT_PUBLIC_ADSENSE_SLOT_ID:$NUXT_PUBLIC_ADSENSE_SLOT_ID
      ```
 
    - GitHub Actions: _Deploy Cloudflare → Run workflow_, nhánh `dev`. Có thể chạy

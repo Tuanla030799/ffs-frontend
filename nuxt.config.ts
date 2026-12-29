@@ -7,6 +7,9 @@ const fileBaseUrl = process.env.NUXT_PUBLIC_FILE_BASE_URL || ''
 const siteUrl = process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000'
 // Google Analytics 4 (dạng G-XXXXXXXXXX). Để trống: tắt tracking, không tải gtag.js.
 const gaMeasurementId = (process.env.NUXT_PUBLIC_GA_MEASUREMENT_ID || '').trim()
+// Google AdSense (ca-pub-... và mã đơn vị quảng cáo). Để trống: không hiện quảng cáo.
+const adsenseClientId = (process.env.NUXT_PUBLIC_ADSENSE_CLIENT_ID || '').trim()
+const adsenseSlotId = (process.env.NUXT_PUBLIC_ADSENSE_SLOT_ID || '').trim()
 const publicSiteUrl = siteUrl.includes('localhost')
   ? siteUrl.replace(/\/+$/, '')
   : siteUrl.replace(/^http:\/\//, 'https://').replace(/\/+$/, '')
@@ -54,6 +57,8 @@ export default defineNuxtConfig({
       fileBaseUrl,
       siteUrl,
       gaMeasurementId,
+      adsenseClientId,
+      adsenseSlotId,
     },
   },
   app: {
@@ -150,6 +155,8 @@ export default defineNuxtConfig({
         apiTimeout,
         fileBaseUrl,
         gaMeasurementId,
+        adsenseClientId,
+        adsenseSlotId,
       }),
     },
   },

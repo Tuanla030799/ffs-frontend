@@ -51,6 +51,11 @@
         Xem bài viết khác
       </NuxtLink>
     </div>
+
+    <div v-if="blog" class="mt-12 space-y-12 empty:hidden">
+      <ExternalProductList :products="externalProducts" placement="BLOG" />
+      <DisplayUnit :key="blog.slug" />
+    </div>
   </main>
 </template>
 
@@ -60,12 +65,15 @@ import { useHead, useRuntimeConfig } from '#imports'
 import { useRoute } from 'vue-router'
 import BreadcrumbNav from '@/components/common/BreadcrumbNav.vue'
 import SafeHtmlContent from '@/components/common/SafeHtmlContent.vue'
+import DisplayUnit from '@/components/storefront/DisplayUnit.vue'
+import ExternalProductList from '@/components/storefront/ExternalProductList.vue'
 import StorefrontImage from '@/components/storefront/StorefrontImage.vue'
 import { UiButton, UiSkeleton } from '@/components/ui'
 import { blogApi } from '@/modules/content/blog/api'
 import { resolveFileUrl } from '@/lib/fileUrl'
 import { normalizeRichTextInput } from '@/lib/richText'
 import { formatVietnamDateTime } from '@/lib/dateTime'
+import { useExternalProducts } from '@/composables/useExternalProducts'
 import { isNotFoundError, useNotFoundStatus } from '@/composables/useNotFoundStatus'
 import { getErrorMessage } from '@/modules/shared/hooks'
 import {
@@ -83,6 +91,7 @@ import type { Blog } from '@/modules/content/blog/types'
 
 const route = useRoute()
 const siteUrl = publicSiteUrl(String(useRuntimeConfig().public.siteUrl || ''))
+const externalProducts = useExternalProducts('BLOG')
 const {
   data: blog,
   pending: loading,

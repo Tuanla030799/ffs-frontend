@@ -161,6 +161,11 @@ Nuxt `srcDir` is `src/` and several Nuxt directories are renamed (`dir` in `nuxt
   `src/modules/analytics/events.ts` and its Vietnamese label to `eventLabels.ts`: the admin
   dashboard ranks exactly these events. Never put customer details (name, phone, email, address)
   in an event.
+- Affiliate links are "Sản phẩm liên kết" in the admin (`/external-products` in the API,
+  `ExternalProductList` on the home, product and blog pages). Links keep `rel="sponsored nofollow"` and
+  the disclosure text. Avoid "affiliate", "ad" and similar words in URLs and file names loaded by the
+  browser: ad blockers match them. AdSense (`DisplayUnit`) stays off unless both
+  `NUXT_PUBLIC_ADSENSE_*` variables are set; never render it on checkout, order or admin pages.
 - Not-found states: call `useNotFoundStatus(data, error)`, render an `<h1>` with a link back, and
   set `robots: 'noindex, follow'`.
 - SEO for public pages (helpers in `src/lib/seo.ts`):

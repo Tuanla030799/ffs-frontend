@@ -38,3 +38,4 @@ export type FeatureEventName =
   | 'click_tiktok'
   | 'open_menu'
   | 'open_faq'
+  | 'click_external_product'

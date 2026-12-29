@@ -5,6 +5,8 @@ type PublicRuntimeEnv = {
   apiTimeout?: string | number
   fileBaseUrl?: string
   gaMeasurementId?: string
+  adsenseClientId?: string
+  adsenseSlotId?: string | number
 }
 
 // Giá trị NUXT_PUBLIC_* lúc build (nuxt.config.ts → vite.define). Dùng khi SSR không đọc được
@@ -48,5 +50,13 @@ export const env = {
   // Google Analytics 4 Measurement ID (G-XXXXXXXXXX). Chuỗi rỗng nghĩa là tắt tracking.
   get gaMeasurementId() {
     return readString('gaMeasurementId', 'NUXT_PUBLIC_GA_MEASUREMENT_ID')
+  },
+  // Google AdSense: mã tài khoản (ca-pub-...) và mã đơn vị quảng cáo. Thiếu một trong hai thì
+  // không hiện quảng cáo.
+  get adsenseClientId() {
+    return readString('adsenseClientId', 'NUXT_PUBLIC_ADSENSE_CLIENT_ID')
+  },
+  get adsenseSlotId() {
+    return readString('adsenseSlotId', 'NUXT_PUBLIC_ADSENSE_SLOT_ID')
   },
 }

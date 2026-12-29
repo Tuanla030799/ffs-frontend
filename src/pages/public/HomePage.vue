@@ -119,6 +119,14 @@
       <UiSkeleton v-if="loading" variant="card" class="min-h-80" :rows="5" />
       <BlogCard v-else-if="randomBlog" :blog="randomBlog" layout="featured" />
     </section>
+
+    <div
+      v-if="!loading"
+      class="mx-auto max-w-7xl space-y-12 px-4 pb-12 empty:hidden sm:px-6 md:pb-16 lg:px-8"
+    >
+      <ExternalProductList :products="externalProducts" placement="HOME" />
+      <DisplayUnit />
+    </div>
   </main>
 </template>
 
@@ -130,6 +138,8 @@ import CollectionSwiper from '@/components/home/CollectionSwiper.vue'
 import CustomerFeedbackSwiper from '@/components/home/CustomerFeedbackSwiper.vue'
 import FeaturedProductSwiper from '@/components/home/FeaturedProductSwiper.vue'
 import BlogCard from '@/components/storefront/BlogCard.vue'
+import DisplayUnit from '@/components/storefront/DisplayUnit.vue'
+import ExternalProductList from '@/components/storefront/ExternalProductList.vue'
 import StorefrontImage from '@/components/storefront/StorefrontImage.vue'
 import { UiSkeleton } from '@/components/ui'
 import { trackFeature } from '@/composables/useAnalytics'
@@ -139,6 +149,7 @@ import { productApi } from '@/modules/catalog/product/api'
 import { collectionApi } from '@/modules/content/collection/api'
 import { blogApi } from '@/modules/content/blog/api'
 import { bannerApi } from '@/modules/content/banner/api'
+import { externalProductApi } from '@/modules/content/external-product/api'
 import { customerFeedbackApi } from '@/modules/content/feedback/api'
 
 const SALE_MIN_DISCOUNT = 20
@@ -151,21 +162,29 @@ const requestEvent = import.meta.server ? useRequestEvent() : undefined
 const { data: home, pending } = await useAsyncData(
   'home-page',
   async () => {
-    const [bannerResult, featuredResult, saleResult, collectionResult, blogResult, feedbackResult] =
-      await Promise.allSettled([
-        bannerApi.publicList(),
-        productApi.featured(10),
-        // Sản phẩm có ít nhất một size giảm từ 20% trở lên, giảm nhiều nhất đứng trước.
-        productApi.list({
-          minDiscount: SALE_MIN_DISCOUNT,
-          sort: 'discount-desc',
-          page: 1,
-          limit: 12,
-        }),
-        collectionApi.list({ page: 1, limit: 8 }),
-        blogApi.list({ page: 1, limit: 12 }),
-        customerFeedbackApi.list({ page: 1, limit: 20 }),
-      ])
+    const [
+      bannerResult,
+      featuredResult,
+      saleResult,
+      collectionResult,
+      blogResult,
+      feedbackResult,
+      externalResult,
+    ] = await Promise.allSettled([
+      bannerApi.publicList(),
+      productApi.featured(10),
+      // Sản phẩm có ít nhất một size giảm từ 20% trở lên, giảm nhiều nhất đứng trước.
+      productApi.list({
+        minDiscount: SALE_MIN_DISCOUNT,
+        sort: 'discount-desc',
+        page: 1,
+        limit: 12,
+      }),
+      collectionApi.list({ page: 1, limit: 8 }),
+      blogApi.list({ page: 1, limit: 12 }),
+      customerFeedbackApi.list({ page: 1, limit: 20 }),
+      externalProductApi.publicList('HOME'),
+    ])
     const results = [
       bannerResult,
       featuredResult,
@@ -173,6 +192,7 @@ const { data: home, pending } = await useAsyncData(
       collectionResult,
       blogResult,
       feedbackResult,
+      externalResult,
     ]
     // Có phần lỗi thì không lưu HTML vào cache edge (xem server/plugins/edge-cache.ts).
     if (requestEvent && results.some((result) => result.status === 'rejected')) {
@@ -191,6 +211,7 @@ const { data: home, pending } = await useAsyncData(
       featured: featuredResult.status === 'fulfilled' ? featuredResult.value : [],
       saleProducts: saleResult.status === 'fulfilled' ? saleResult.value.items : [],
       feedbacks: feedbackResult.status === 'fulfilled' ? feedbackResult.value.items : [],
+      externalProducts: externalResult.status === 'fulfilled' ? externalResult.value : [],
       // API danh sách trả kèm toàn bộ nội dung bài viết và mô tả bộ sưu tập. Thẻ ở trang chủ không
       // hiển thị chúng, nên bỏ đi để không bị chép nguyên vào payload trong HTML.
       collections: collections.map((collection) => ({
@@ -214,6 +235,7 @@ const heroPdfUrl = computed(() => hero.value?.pdfUrl?.trim() || DEFAULT_BANNER_P
 const featured = computed(() => home.value?.featured || [])
 const saleProducts = computed(() => home.value?.saleProducts || [])
 const feedbacks = computed(() => home.value?.feedbacks || [])
+const externalProducts = computed(() => home.value?.externalProducts || [])
 const collections = computed(() => home.value?.collections || [])
 const randomBlog = computed(() => home.value?.randomBlog || null)
 
