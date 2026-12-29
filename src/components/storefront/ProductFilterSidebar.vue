@@ -13,7 +13,7 @@
           :key="category.id"
           :model-value="categoryId?.includes(category.id)"
           :label="category.name"
-          @update:model-value="toggleFilter($event, 'categoryId', category.id)"
+          @update:model-value="toggleFilter($event, 'categoryId', category.id, category.name)"
         />
       </div>
     </UiAccordion>
@@ -31,7 +31,7 @@
           :key="brand.id"
           :model-value="brandId?.includes(brand.id)"
           :label="brand.name"
-          @update:model-value="toggleFilter($event, 'brandId', brand.id)"
+          @update:model-value="toggleFilter($event, 'brandId', brand.id, brand.name)"
         />
       </div>
     </UiAccordion>
@@ -49,7 +49,7 @@
           :key="item.value"
           :model-value="gender?.includes(item.value)"
           :label="item.label"
-          @update:model-value="toggleFilter($event, 'gender', item.value)"
+          @update:model-value="toggleFilter($event, 'gender', item.value, item.label)"
         />
       </div>
     </UiAccordion>
@@ -67,7 +67,7 @@
           :key="item.id || item.value"
           :model-value="size?.includes(item.value)"
           :label="item.label"
-          @update:model-value="toggleFilter($event, 'size', item.value)"
+          @update:model-value="toggleFilter($event, 'size', item.value, item.label)"
         />
       </div>
     </UiAccordion>
@@ -85,7 +85,7 @@
           :key="item.id || item.value"
           :model-value="color?.includes(item.value)"
           :label="item.label"
-          @update:model-value="toggleFilter($event, 'color', item.value)"
+          @update:model-value="toggleFilter($event, 'color', item.value, item.label)"
         />
       </div>
     </UiAccordion>
@@ -106,6 +106,8 @@
 
 <script setup lang="ts">
 import { UiAccordion, UiCheckbox } from '@/components/ui'
+import { trackFeature } from '@/composables/useAnalytics'
+import type { FeatureEventName } from '@/modules/analytics/events'
 import type {
   MasterDataColorOption,
   MasterDataEntity,
@@ -139,6 +141,14 @@ const emit = defineEmits<{
 
 type MultiFilterKey = 'categoryId' | 'brandId' | 'gender' | 'size' | 'color'
 
+const FILTER_EVENTS: Record<MultiFilterKey, FeatureEventName> = {
+  categoryId: 'filter_category',
+  brandId: 'filter_brand',
+  gender: 'filter_gender',
+  size: 'filter_size',
+  color: 'filter_color',
+}
+
 type PriceRange = {
   label: string
   min?: number
@@ -161,12 +171,14 @@ function updateFilter(key: MultiFilterKey, value: string[]) {
   if (key === 'color') emit('update:color', value)
 }
 
-function toggleFilter(checked: boolean, key: MultiFilterKey, value: string) {
+function toggleFilter(checked: boolean, key: MultiFilterKey, value: string, label: string) {
   const currentValue = props[key] || []
   const nextValue = checked
     ? [...new Set([...currentValue, value])]
     : currentValue.filter((item) => item !== value)
 
+  // Chỉ tính lúc khách chọn thêm một giá trị lọc; bỏ chọn và "Tất cả" không tính.
+  if (checked) trackFeature(FILTER_EVENTS[key], { filter_value: label })
   updateFilter(key, nextValue)
 }
 
@@ -179,6 +191,8 @@ function isPriceRangeActive(range: PriceRange) {
 }
 
 function togglePriceRange(checked: boolean, range: PriceRange) {
+  const hasBounds = range.min !== undefined || range.max !== undefined
+  if (checked && hasBounds) trackFeature('filter_price', { filter_value: range.label })
   emit('update:minPrice', checked ? range.min : undefined)
   emit('update:maxPrice', checked ? range.max : undefined)
 }

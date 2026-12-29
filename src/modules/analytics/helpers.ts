@@ -9,6 +9,21 @@ export function formatPercent(value: number) {
   return `${percentFormat.format(value)}%`
 }
 
+// Số có tối đa một chữ số thập phân, ví dụ "3,2" (số trang mỗi phiên).
+export function formatDecimal(value: number) {
+  return percentFormat.format(Number.isFinite(value) ? value : 0)
+}
+
+// Thời lượng dễ đọc: "45 giây", "1 phút 23 giây", "1 giờ 5 phút".
+export function formatDuration(seconds: number) {
+  const total = Math.max(0, Math.round(Number.isFinite(seconds) ? seconds : 0))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  if (hours) return `${hours} giờ ${minutes} phút`
+  if (minutes) return `${minutes} phút ${total % 60} giây`
+  return `${total} giây`
+}
+
 export interface PeriodChange {
   // `new`: kỳ trước bằng 0 nên không tính được phần trăm.
   direction: 'up' | 'down' | 'flat' | 'new'

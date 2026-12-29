@@ -27,6 +27,7 @@
           :key="faq.id"
           :title="faq.question"
           :default-open="index === 0"
+          @toggle="trackFaqToggle($event, faq.question)"
         >
           <SafeHtmlContent :html="faq.answerHtml" />
         </UiAccordion>
@@ -56,6 +57,7 @@ import { NuxtLink } from '#components'
 import PublicPageHeader from '@/components/common/PublicPageHeader.vue'
 import SafeHtmlContent from '@/components/common/SafeHtmlContent.vue'
 import { UiAccordion, UiButton, UiSkeleton } from '@/components/ui'
+import { trackFeature } from '@/composables/useAnalytics'
 import {
   SITE_NAME,
   breadcrumbJsonLd,
@@ -88,6 +90,11 @@ const { data, pending, error, refresh } = await useAsyncData(
 )
 
 const faqs = computed(() => data.value ?? [])
+
+// Chỉ tính lúc khách mở một câu hỏi; câu đầu tiên mở sẵn không tính.
+function trackFaqToggle(open: boolean, question: string) {
+  if (open) trackFeature('open_faq', { faq_question: question })
+}
 const loading = computed(() => pending.value && !data.value)
 const errorMessage = computed(() => (error.value ? getErrorMessage(error.value) : ''))
 

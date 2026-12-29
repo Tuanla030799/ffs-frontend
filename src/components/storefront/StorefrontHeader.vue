@@ -9,7 +9,7 @@
           variant="ghost"
           square
           aria-label="Mở menu"
-          @click="mobileMenuOpen = true"
+          @click="openMobileMenu"
         >
           <svg viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor">
             <path d="M4 7h16M4 12h16M4 17h16" stroke-width="1.8" stroke-linecap="round" />
@@ -105,6 +105,7 @@
           class="relative inline-flex h-11 w-11 items-center justify-center rounded-[var(--ui-radius-md)] text-black no-underline transition hover:bg-[var(--ui-surface-soft)]"
           to="/checkout"
           :aria-label="totalQuantity ? `Giỏ hàng (${totalQuantity} sản phẩm)` : 'Giỏ hàng'"
+          @click="trackFeature('open_cart', { cart_quantity: totalQuantity })"
         >
           <svg
             viewBox="0 0 24 24"
@@ -172,6 +173,7 @@ import { nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import logoUrl from '@/assets/logo.jpg'
 import { UiButton, UiDrawer, UiForm, UiInput } from '@/components/ui'
+import { trackFeature } from '@/composables/useAnalytics'
 import { useCartCount } from '@/composables/useCart'
 
 const route = useRoute()
@@ -220,8 +222,15 @@ watch(mobileSearchOpen, async (open) => {
   document.querySelector<HTMLInputElement>('#mobile-search input')?.focus()
 })
 
+function openMobileMenu() {
+  mobileMenuOpen.value = true
+  trackFeature('open_menu')
+}
+
 function submitSearch() {
   const keyword = searchKeyword.value.trim()
+  // Gửi ô trống là xoá từ khoá đang lọc, không phải một lần tìm kiếm.
+  if (keyword) trackFeature('search', { search_term: keyword })
   void router.push({ path: '/products', query: keyword ? { keyword } : {} })
   mobileSearchOpen.value = false
 }

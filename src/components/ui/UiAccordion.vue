@@ -4,7 +4,7 @@
       type="button"
       class="flex w-full items-center justify-between gap-3 py-4 text-left"
       :aria-expanded="open"
-      @click="open = !open"
+      @click="toggle"
     >
       <span class="text-base font-bold text-black">{{ title }}</span>
       <span
@@ -43,7 +43,16 @@ const props = withDefaults(
   },
 )
 
+const emit = defineEmits<{
+  toggle: [open: boolean]
+}>()
+
 const open = ref(props.defaultOpen)
+
+function toggle() {
+  open.value = !open.value
+  emit('toggle', open.value)
+}
 
 function beforeEnter(element: Element) {
   const el = element as HTMLElement

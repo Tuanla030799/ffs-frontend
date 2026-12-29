@@ -58,6 +58,7 @@
               <NuxtLink
                 :to="heroBuyUrl"
                 class="inline-flex w-fit bg-[#a50f15] px-6 py-3.5 text-xs font-black tracking-wide text-white uppercase no-underline shadow-[0_18px_45px_rgba(165,15,21,0.3)] transition hover:-translate-y-0.5 hover:bg-[#860b10] hover:shadow-[0_22px_55px_rgba(165,15,21,0.38)] md:px-7 md:py-4"
+                @click="trackBanner('click_banner_buy', heroBuyUrl)"
               >
                 Buy now
               </NuxtLink>
@@ -66,6 +67,7 @@
                 target="_blank"
                 rel="noopener"
                 class="inline-flex w-fit bg-black px-6 py-3.5 text-xs font-black tracking-wide text-white uppercase no-underline shadow-[0_18px_45px_rgba(0,0,0,0.28)] transition hover:-translate-y-0.5 hover:bg-black/80 hover:shadow-[0_22px_55px_rgba(0,0,0,0.35)] md:px-7 md:py-4"
+                @click="trackBanner('click_banner_pdf', heroPdfUrl)"
               >
                 Download a PDF
                 <span class="sr-only">(mở trong tab mới)</span>
@@ -130,6 +132,7 @@ import FeaturedProductSwiper from '@/components/home/FeaturedProductSwiper.vue'
 import BlogCard from '@/components/storefront/BlogCard.vue'
 import StorefrontImage from '@/components/storefront/StorefrontImage.vue'
 import { UiSkeleton } from '@/components/ui'
+import { trackFeature } from '@/composables/useAnalytics'
 import { DEFAULT_BANNER_BUY_URL, DEFAULT_BANNER_PDF_URL } from '@/config/brand'
 import { resolveFileUrl } from '@/lib/fileUrl'
 import { productApi } from '@/modules/catalog/product/api'
@@ -213,6 +216,10 @@ const saleProducts = computed(() => home.value?.saleProducts || [])
 const feedbacks = computed(() => home.value?.feedbacks || [])
 const collections = computed(() => home.value?.collections || [])
 const randomBlog = computed(() => home.value?.randomBlog || null)
+
+function trackBanner(name: 'click_banner_buy' | 'click_banner_pdf', linkUrl: string) {
+  trackFeature(name, { promotion_name: hero.value?.title, link_url: linkUrl })
+}
 
 const SectionHeader = defineComponent({
   props: {

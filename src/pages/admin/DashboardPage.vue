@@ -21,9 +21,10 @@
     <div v-if="showSkeleton" class="space-y-6" role="status">
       <span class="sr-only">Đang tải thống kê truy cập…</span>
       <div class="grid gap-4 sm:grid-cols-3">
-        <UiSkeleton v-for="index in 3" :key="index" variant="block" class="h-32" />
+        <UiSkeleton v-for="index in 6" :key="index" variant="block" class="h-32" />
       </div>
       <UiSkeleton variant="block" class="h-80" />
+      <UiSkeleton variant="block" class="h-64" />
       <div class="grid gap-4 lg:grid-cols-2">
         <UiSkeleton v-for="index in 2" :key="index" variant="block" class="h-64" />
       </div>
@@ -35,8 +36,8 @@
         <div class="min-w-0 flex-1 basis-64">
           <h3 class="font-semibold">Chưa kết nối Google Analytics</h3>
           <p class="mt-1 text-[var(--ui-text-muted)]">
-            Thống kê lượt truy cập, sản phẩm và bài viết được xem nhiều nhất sẽ hiển thị tại đây sau
-            khi hoàn tất các bước sau:
+            Thống kê lượt truy cập, thời gian khách ở lại, tính năng được dùng nhiều nhất, sản phẩm
+            và bài viết được xem nhiều nhất sẽ hiển thị tại đây sau khi hoàn tất các bước sau:
           </p>
           <ol class="mt-2 list-decimal space-y-1 pl-5 text-[var(--ui-text)]">
             <li>Tạo property Google Analytics 4 (GA4) cho website.</li>
@@ -83,6 +84,7 @@
           :key="tile.key"
           :label="tile.label"
           :value="tile.value"
+          :hint="tile.hint"
           :change="tile.change"
           :compare-label="compareLabel"
         >
@@ -103,20 +105,30 @@
         />
       </UiCard>
 
+      <!-- Số lần khách dùng từng tính năng trên storefront (sự kiện GA4 trong events.ts). -->
+      <DashboardRankList
+        wide
+        title="Tính năng được dùng nhiều nhất"
+        :description="`${periodLabel} · số lần khách bấm hoặc dùng từng tính năng trên website`"
+        :items="featureRows"
+        unit="lượt"
+        :empty-text="featureEmptyText"
+      />
+
       <div class="grid gap-4 lg:grid-cols-2">
         <div class="min-w-0">
-          <DashboardTopPages
+          <DashboardRankList
             title="Sản phẩm xem nhiều nhất"
             :description="periodLabel"
-            :items="report.topProducts"
+            :items="pageRows(report.topProducts)"
             empty-text="Chưa có lượt xem sản phẩm nào trong khoảng thời gian này."
           />
         </div>
         <div class="min-w-0">
-          <DashboardTopPages
+          <DashboardRankList
             title="Bài viết xem nhiều nhất"
             :description="periodLabel"
-            :items="report.topBlogs"
+            :items="pageRows(report.topBlogs)"
             empty-text="Chưa có lượt xem bài viết nào trong khoảng thời gian này."
           />
         </div>
@@ -149,10 +161,21 @@
 </template>
 
 <script setup lang="ts">
-import { Activity, Eye, Newspaper, Package, PhoneCall, UserRound, Users } from 'lucide-vue-next'
+import {
+  Activity,
+  Clock,
+  Eye,
+  Files,
+  Newspaper,
+  Package,
+  PhoneCall,
+  UserRound,
+  UserRoundCheck,
+  Users,
+} from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
+import DashboardRankList from '@/components/admin/dashboard/DashboardRankList.vue'
 import DashboardStatTile from '@/components/admin/dashboard/DashboardStatTile.vue'
-import DashboardTopPages from '@/components/admin/dashboard/DashboardTopPages.vue'
 import DashboardTrendChart from '@/components/admin/dashboard/DashboardTrendChart.vue'
 import { UiAlert, UiButton, UiCard, UiSkeleton } from '@/components/ui'
 import { formatLocalDateTime } from '@/lib/dateTime'
@@ -161,11 +184,21 @@ import {
   isAnalyticsUnavailable,
   isAnalyticsUnsupported,
 } from '@/modules/analytics/api'
-import { formatCount, formatFullDate, periodChange } from '@/modules/analytics/helpers'
+import { rankFeatureEvents } from '@/modules/analytics/eventLabels'
+import {
+  formatCount,
+  formatDecimal,
+  formatDuration,
+  formatFullDate,
+  formatPercent,
+  periodChange,
+} from '@/modules/analytics/helpers'
 import {
   TRAFFIC_RANGE_OPTIONS,
   type TrafficRangeDays,
+  type TrafficRankItem,
   type TrafficReport,
+  type TrafficTopPage,
 } from '@/modules/analytics/types'
 import { productApi } from '@/modules/catalog/product/api'
 import { blogApi } from '@/modules/content/blog/api'
@@ -266,15 +299,25 @@ const isAllZero = computed(() => {
   return !views && !visitors && !sessions && data.daily.every((point) => !point.views)
 })
 
+// Trung bình trên mỗi phiên; kỳ không có phiên nào thì là 0.
+function perSession(amount: number, sessions: number) {
+  return sessions > 0 ? amount / sessions : 0
+}
+
 const trafficTiles = computed(() => {
   const data = report.value
   if (!data) return []
-  const { totals, previousTotals: previous } = data
+  const { totals, previousTotals: previous, engagement, previousEngagement } = data
+  // `engagement` là null khi backend không lấy được phần này: hiện "—", không hiện số 0.
+  const missing = { value: '—', hint: 'Chưa lấy được số liệu', change: null }
+  const stayTime = perSession(engagement?.engagementSeconds ?? 0, totals.sessions)
+  const pagesPerSession = perSession(totals.views, totals.sessions)
   return [
     {
       key: 'views',
       label: 'Lượt xem trang',
       value: formatCount(totals.views),
+      hint: '',
       change: periodChange(totals.views, previous?.views),
       icon: Eye,
     },
@@ -282,6 +325,7 @@ const trafficTiles = computed(() => {
       key: 'visitors',
       label: 'Khách truy cập',
       value: formatCount(totals.visitors),
+      hint: '',
       change: periodChange(totals.visitors, previous?.visitors),
       icon: Users,
     },
@@ -289,11 +333,76 @@ const trafficTiles = computed(() => {
       key: 'sessions',
       label: 'Phiên truy cập',
       value: formatCount(totals.sessions),
+      hint: '',
       change: periodChange(totals.sessions, previous?.sessions),
       icon: Activity,
     },
+    {
+      key: 'stay-time',
+      label: 'Thời gian ở lại',
+      icon: Clock,
+      ...(engagement
+        ? {
+            value: formatDuration(stayTime),
+            hint: 'trung bình mỗi phiên',
+            change: periodChange(
+              stayTime,
+              previous && previousEngagement
+                ? perSession(previousEngagement.engagementSeconds, previous.sessions)
+                : null,
+            ),
+          }
+        : missing),
+    },
+    {
+      key: 'returning',
+      label: 'Khách quay lại',
+      icon: UserRoundCheck,
+      ...(engagement
+        ? {
+            value: formatCount(engagement.returningVisitors),
+            hint: totals.visitors
+              ? `${formatPercent((engagement.returningVisitors / totals.visitors) * 100)} khách truy cập`
+              : '',
+            change: periodChange(
+              engagement.returningVisitors,
+              previousEngagement?.returningVisitors,
+            ),
+          }
+        : missing),
+    },
+    {
+      key: 'pages-per-session',
+      label: 'Số trang đã xem',
+      value: formatDecimal(pagesPerSession),
+      hint: 'trung bình mỗi phiên',
+      change: periodChange(
+        pagesPerSession,
+        previous ? perSession(previous.views, previous.sessions) : null,
+      ),
+      icon: Files,
+    },
   ]
 })
+
+const featureRows = computed(() => rankFeatureEvents(report.value?.events ?? []))
+
+const featureEmptyText = computed(() =>
+  report.value?.events
+    ? 'Chưa ghi nhận thao tác nào trong khoảng thời gian này. Số liệu chỉ có từ ngày website bắt đầu ghi lại thao tác của khách.'
+    : 'Chưa lấy được số liệu thao tác của khách. Vui lòng tải lại sau ít phút.',
+)
+
+function pageRows(pages: TrafficTopPage[]): TrafficRankItem[] {
+  return pages.map((page, index) => ({
+    key: `${index}-${page.slug}`,
+    // BE trả `name: null` khi không còn bản ghi ứng với slug: hiện slug thay cho tên.
+    label: page.name || page.slug || page.path || 'Không rõ',
+    href: page.path,
+    count: page.views,
+    visitors: page.visitors,
+  }))
+}
 
 const dailyPoints = computed(() =>
   (report.value?.daily || []).map((point) => ({

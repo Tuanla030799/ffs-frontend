@@ -54,6 +54,7 @@
             target="_blank"
             rel="noopener noreferrer"
             class="inline-flex border border-black px-5 py-3 text-xs font-black tracking-wide text-black uppercase no-underline transition hover:bg-black hover:text-white"
+            @click="trackFeature(link.event, { link_url: link.url, link_position: 'about' })"
           >
             {{ link.label }}
           </a>
@@ -69,6 +70,7 @@ import { useAsyncData, useHead, useRuntimeConfig, useSeoMeta } from '#imports'
 import BreadcrumbNav from '@/components/common/BreadcrumbNav.vue'
 import SafeHtmlContent from '@/components/common/SafeHtmlContent.vue'
 import { UiButton, UiSkeleton } from '@/components/ui'
+import { trackFeature } from '@/composables/useAnalytics'
 import { FOUNDING_YEAR, SOCIAL_LINKS } from '@/config/brand'
 import {
   SITE_NAME,

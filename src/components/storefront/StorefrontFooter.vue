@@ -12,6 +12,7 @@
               target="_blank"
               rel="noopener noreferrer"
               class="font-semibold text-black no-underline hover:opacity-60"
+              @click="trackFeature(link.event, { link_url: link.url, link_position: 'footer' })"
             >
               {{ link.label }}
             </a>
@@ -48,5 +49,6 @@
 
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
+import { trackFeature } from '@/composables/useAnalytics'
 import { SOCIAL_LINKS } from '@/config/brand'
 </script>

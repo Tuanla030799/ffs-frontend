@@ -156,6 +156,11 @@ Nuxt `srcDir` is `src/` and several Nuxt directories are renamed (`dir` in `nuxt
 - Edge cache purge: a successful non-GET request to `/admin/**` purges the cached public HTML
   (`src/lib/edgeCachePurge.ts`). Add admin API paths that never change public pages to
   `UNRELATED_ADMIN_PATHS` there.
+- Analytics: a storefront control that customers use (button, filter, form) reports a GA4 event
+  with `trackFeature` (`src/composables/useAnalytics.ts`). Add the event name to
+  `src/modules/analytics/events.ts` and its Vietnamese label to `eventLabels.ts`: the admin
+  dashboard ranks exactly these events. Never put customer details (name, phone, email, address)
+  in an event.
 - Not-found states: call `useNotFoundStatus(data, error)`, render an `<h1>` with a link back, and
   set `robots: 'noindex, follow'`.
 - SEO for public pages (helpers in `src/lib/seo.ts`):

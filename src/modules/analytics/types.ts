@@ -33,6 +33,30 @@ export interface TrafficTopPage {
   visitors: number
 }
 
+// Mức độ gắn bó trong một kỳ. `engagementSeconds`: tổng thời gian website nằm ở phía trước màn
+// hình của khách (giây); `returningVisitors`: khách có ít nhất một phiên không phải phiên đầu.
+export interface TrafficEngagement {
+  engagementSeconds: number
+  returningVisitors: number
+}
+
+// Một sự kiện GA4: `count` là số lần, `visitors` là số khách khác nhau đã gửi sự kiện đó.
+export interface TrafficEvent {
+  name: string
+  count: number
+  visitors: number
+}
+
+// Một dòng trong bảng xếp hạng của trang Tổng quan (trang được xem, tính năng được dùng).
+export interface TrafficRankItem {
+  key: string
+  label: string
+  // Đường dẫn trên storefront; để trống thì dòng không có link.
+  href?: string
+  count: number
+  visitors: number
+}
+
 export interface TrafficReport {
   // `false`: backend chưa được cấu hình GA4, các số liệu còn lại không có ý nghĩa.
   configured: boolean
@@ -43,5 +67,11 @@ export interface TrafficReport {
   daily: TrafficDailyPoint[]
   topProducts: TrafficTopPage[]
   topBlogs: TrafficTopPage[]
+  // Ba phần dưới là `null` khi backend không lấy được (lần gọi Google thứ hai lỗi) hoặc bản
+  // backend đang chạy chưa hỗ trợ.
+  engagement: TrafficEngagement | null
+  previousEngagement: TrafficEngagement | null
+  // Mọi sự kiện GA4 ghi nhận trong kỳ, kể cả sự kiện tự động (`page_view`, `session_start`...).
+  events: TrafficEvent[] | null
   generatedAt: string
 }

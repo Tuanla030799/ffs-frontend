@@ -61,7 +61,7 @@
               :class="selectedImage === image.url ? 'border-black' : 'border-transparent'"
               :aria-label="`Xem ảnh ${galleryImages.indexOf(image) + 1}`"
               :aria-current="selectedImage === image.url ? 'true' : undefined"
-              @click="selectImage(image.url || '')"
+              @click="handleSelectImage(image.url || '')"
             >
               <StorefrontImage
                 v-if="image.url"
@@ -166,7 +166,7 @@
                   :title="variant.colorName || variant.name"
                   :aria-label="variant.colorName || variant.name"
                   :aria-pressed="selectedVariantKey === variantKey(variant)"
-                  @click="selectVariant(variant)"
+                  @click="handleSelectVariant(variant)"
                 >
                   <StorefrontImage
                     v-if="variant.imageUrl"
@@ -223,7 +223,7 @@
                 v-if="brandSizeGuideUrl"
                 type="button"
                 class="text-sm font-bold underline underline-offset-4 transition hover:text-black/60"
-                @click="sizeGuideOpen = true"
+                @click="openSizeGuide"
               >
                 Hướng dẫn chọn size
               </button>
@@ -310,7 +310,12 @@ import SafeHtmlContent from '@/components/common/SafeHtmlContent.vue'
 import ProductPurchaseShippingInfo from '@/components/storefront/ProductPurchaseShippingInfo.vue'
 import StorefrontImage from '@/components/storefront/StorefrontImage.vue'
 import { UiButton, UiModal, UiSkeleton, UiTabs, UiTag } from '@/components/ui'
-import { trackViewItem } from '@/composables/useAnalytics'
+import {
+  analyticsItem,
+  trackCartFeature,
+  trackProductFeature,
+  trackViewItem,
+} from '@/composables/useAnalytics'
 import { addToCart, getCartItemQuantity } from '@/composables/useCart'
 import { useToast } from '@/composables/useToast'
 import { resolveFileUrl } from '@/lib/fileUrl'
@@ -495,7 +500,36 @@ function selectImage(url: string, options: { animate?: boolean } = {}) {
   void nextTick(() => slideGalleryToSelected(options))
 }
 function handleGallerySlideChange(swiper: SwiperInstance) {
-  selectedImage.value = gallerySlides.value[swiper.activeIndex]?.url || selectedImage.value
+  const url = gallerySlides.value[swiper.activeIndex]?.url
+  // Bấm ảnh nhỏ, mũi tên hay đổi màu đều gán selectedImage trước khi trượt, nên slide khác với
+  // selectedImage nghĩa là khách tự vuốt ảnh.
+  if (url && url !== selectedImage.value) trackGalleryUse()
+  selectedImage.value = url || selectedImage.value
+}
+// Mỗi lượt xem sản phẩm chỉ tính một lần cho cả ảnh nhỏ, mũi tên và vuốt: vuốt qua nhiều ảnh là
+// một lần dùng thư viện ảnh, không phải nhiều lần.
+let galleryTrackedKey = ''
+function trackGalleryUse() {
+  const current = product.value
+  const key = current?.id || current?.slug || ''
+  if (!current || !key || key === galleryTrackedKey) return
+  galleryTrackedKey = key
+  trackProductFeature('view_product_image', current)
+}
+function handleSelectImage(url: string) {
+  selectImage(url)
+  trackGalleryUse()
+}
+function handleSelectVariant(variant: ProductVariant) {
+  const changed = selectedVariantKey.value !== variantKey(variant)
+  selectVariant(variant)
+  if (changed && product.value) {
+    trackProductFeature('select_color', product.value, null, variant.colorName || variant.name)
+  }
+}
+function openSizeGuide() {
+  sizeGuideOpen.value = true
+  if (product.value) trackProductFeature('view_size_guide', product.value)
 }
 function selectVariant(
   variant: ProductVariant,
@@ -520,8 +554,10 @@ function skuKey(sku: ProductSku) {
   return sku.id || sku.skuCode
 }
 function selectSize(sku: ProductSku) {
+  const changed = !isSelectedSku(sku)
   selectedSku.value = sku
   sizeHint.value = ''
+  if (changed && product.value) trackProductFeature('select_size', product.value, sku)
 }
 // Không chia size (hoặc chỉ có một size) thì chọn sẵn; có nhiều size thì để khách tự chọn.
 function defaultSku() {
@@ -531,6 +567,7 @@ function defaultSku() {
 }
 function goImage(direction: number) {
   if (!gallerySlides.value.length) return
+  trackGalleryUse()
 
   const slideCount = gallerySlides.value.length
   const swiper = gallerySwiper.value
@@ -565,8 +602,16 @@ function handleAddToCart() {
   }
 
   addToCart(currentProduct, sku)
+  trackCartFeature('add_to_cart', [analyticsItem(currentProduct, sku)])
   toast.push(currentProduct.name, 'success', 'Đã thêm vào giỏ hàng')
 }
+
+// Tab chỉ đổi khi khách bấm (hoặc dùng phím mũi tên trên thanh tab).
+watch(activeInfoTab, (tab) => {
+  if (tab === 'purchase-shipping' && product.value) {
+    trackProductFeature('view_shipping_info', product.value)
+  }
+})
 
 watch(
   product,

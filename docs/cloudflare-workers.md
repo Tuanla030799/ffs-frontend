@@ -239,13 +239,38 @@ trống ở `cloudflare-preview` và khi chạy local để dữ liệu test kh�
 - `page_view` do FE tự gửi cho lần tải đầu và mỗi lần đổi route (`send_page_view: false`). Trong GA
   (Admin → Data streams → Enhanced measurement → Page views → Advanced) cần **bỏ chọn "Page changes
   based on browser history events"**, nếu không mỗi lần đổi trang bị đếm hai lần.
-- Shop chỉ cần thống kê lượt truy cập nên FE chỉ gửi hai loại sự kiện (không gửi sự kiện giỏ hàng,
-  thanh toán hay đặt hàng):
+- FE gửi ba nhóm sự kiện (`src/composables/useAnalytics.ts`):
   - `page_view`: mọi trang public. Báo cáo Reports → Engagement → Pages and screens cho biết sản
     phẩm, bài blog nào được xem nhiều nhất.
-  - `view_item` (`src/composables/useAnalytics.ts`): trang chi tiết sản phẩm, sau khi có dữ liệu sản
-    phẩm, mỗi sản phẩm một lần. `item_id` là id sản phẩm, kèm tên, thương hiệu, danh mục và giá
-    (`VND`), nên xem được sản phẩm nào được xem nhiều theo tên thay vì theo URL.
+  - `view_item`: trang chi tiết sản phẩm, sau khi có dữ liệu sản phẩm, mỗi sản phẩm một lần.
+    `item_id` là id sản phẩm, kèm tên, thương hiệu, danh mục và giá (`VND`), nên xem được sản phẩm
+    nào được xem nhiều theo tên thay vì theo URL.
+  - Sự kiện tính năng, gửi bằng `trackFeature` mỗi lần khách dùng một tính năng. Danh sách tên nằm
+    ở `src/modules/analytics/events.ts`, nhãn tiếng Việt ở `eventLabels.ts`:
+
+    | Sự kiện                                                                                           | Khi nào gửi                                                      |
+    | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+    | `search`                                                                                          | Gửi ô tìm kiếm ở header với từ khoá khác rỗng                    |
+    | `filter_category`, `filter_brand`, `filter_gender`, `filter_size`, `filter_color`, `filter_price` | Chọn thêm một giá trị trong bộ lọc sản phẩm (bỏ chọn không tính) |
+    | `sort_products`                                                                                   | Đổi cách sắp xếp danh sách sản phẩm                              |
+    | `select_color`, `select_size`                                                                     | Chọn màu, chọn size khác với lựa chọn hiện tại                   |
+    | `view_product_image`                                                                              | Lần đầu bấm ảnh nhỏ, mũi tên hoặc vuốt ảnh của một sản phẩm      |
+    | `view_size_guide`, `view_shipping_info`                                                           | Mở hướng dẫn chọn size; mở tab cách mua hàng và vận chuyển       |
+    | `add_to_cart`, `remove_from_cart`                                                                 | Thêm vào giỏ thành công; bấm "Xóa" ở trang đặt hàng              |
+    | `open_cart`                                                                                       | Bấm biểu tượng giỏ hàng ở header                                 |
+    | `apply_coupon`                                                                                    | Backend trả kết quả kiểm tra mã giảm giá (`coupon_valid`)        |
+    | `purchase`                                                                                        | Tạo đơn thành công: mã đơn, tổng tiền, mã giảm giá, sản phẩm     |
+    | `click_banner_buy`, `click_banner_pdf`                                                            | Bấm hai nút trên banner trang chủ                                |
+    | `click_facebook`, `click_instagram`, `click_tiktok`                                               | Bấm link mạng xã hội ở footer và trang Về chúng tôi              |
+    | `open_menu`, `open_faq`                                                                           | Mở menu trên điện thoại; mở một câu hỏi thường gặp               |
+
+  - Mỗi tính năng là một tên sự kiện riêng vì GA4 chỉ thống kê theo tham số khi tham số đó đã được
+    đăng ký làm custom dimension, còn tên sự kiện thì đọc được ngay.
+  - Không sự kiện nào mang tên, số điện thoại, email hay địa chỉ của khách.
+
+- Trang Tổng quan của admin đọc lại số liệu qua backend (`GET /admin/analytics/traffic`): lượt xem,
+  khách, phiên, thời gian ở lại, khách quay lại, và bảng "Tính năng được dùng nhiều nhất" xếp hạng
+  đúng các sự kiện tính năng ở trên. Sự kiện chỉ có số liệu từ ngày bản FE gửi nó được deploy.
 
 - Giá trị được bake lúc build và ghi đè bằng Worker var lúc chạy như các biến khác. Đổi ID cần
   deploy lại; bản deploy mới có cache riêng nên HTML mang ID cũ không còn được trả.

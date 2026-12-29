@@ -158,6 +158,7 @@ import ProductCard from '@/components/storefront/ProductCard.vue'
 import ProductFilterSidebar from '@/components/storefront/ProductFilterSidebar.vue'
 import StorefrontListingLayout from '@/components/storefront/StorefrontListingLayout.vue'
 import { UiButton, UiDrawer, UiPagination, UiSkeleton } from '@/components/ui'
+import { trackFeature } from '@/composables/useAnalytics'
 import { usePageQuery } from '@/composables/usePageQuery'
 import { productApi } from '@/modules/catalog/product/api'
 import type { Product, PublicProductListQuery } from '@/modules/catalog/product/types'
@@ -485,8 +486,10 @@ watch(
 // Đổi cách sắp xếp thì tải lại từ trang 1 (BE sắp xếp trên toàn bộ kết quả).
 watch(
   sortBy,
-  () => {
+  (sort) => {
+    // Đồng bộ từ URL (nút back, link có sẵn `sort`) không phải thao tác của khách trên trang này.
     if (suppressFilterApply) return
+    trackFeature('sort_products', { sort })
     if (searchTimer) clearTimeout(searchTimer)
     applyFilters()
   },

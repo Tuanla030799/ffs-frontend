@@ -4,10 +4,12 @@ import {
   skuEffectivePrice,
   skuSizeLabel,
 } from '@/modules/catalog/product/helpers'
+import type { FeatureEventName } from '@/modules/analytics/events'
 import type { Product, ProductFeatured, ProductSku } from '@/modules/catalog/product/types'
 
 // Google Analytics 4 (gtag.js). src/nuxt-plugins/analytics.client.ts chỉ tạo `window.gtag` khi có
 // NUXT_PUBLIC_GA_MEASUREMENT_ID; chưa cấu hình thì mọi hàm ở đây là no-op (kể cả trên server).
+// Không gửi thông tin cá nhân của khách (tên, số điện thoại, email, địa chỉ) trong bất kỳ sự kiện nào.
 
 export type AnalyticsParams = Record<string, unknown>
 
@@ -31,6 +33,8 @@ declare global {
 }
 
 const CURRENCY = 'VND'
+// GA4 cắt bỏ phần vượt quá 100 ký tự của giá trị tham số.
+const MAX_PARAM_LENGTH = 100
 
 // Trạng thái chỉ thay đổi trên trình duyệt (mỗi tab một khách). Trên server các hàm bên dưới
 // thoát ngay nên không có gì bị dùng chung giữa các request.
@@ -142,6 +146,58 @@ export function trackViewItem(product: AnalyticsProduct, sku?: ProductSku | null
   trackEvent('view_item', { currency: CURRENCY, value: itemsValue(items), items })
 }
 
+function clip(value: unknown) {
+  return typeof value === 'string' ? value.trim().slice(0, MAX_PARAM_LENGTH) : value
+}
+
+// Khách dùng một tính năng của storefront. Tham số rỗng bị bỏ, chuỗi dài bị cắt theo giới hạn GA4.
+export function trackFeature(name: FeatureEventName, params: AnalyticsParams = {}) {
+  if (!isAnalyticsEnabled()) return
+  trackEvent(
+    name,
+    compact(Object.fromEntries(Object.entries(params).map(([key, value]) => [key, clip(value)]))),
+  )
+}
+
+// Thao tác trên trang một sản phẩm (chọn màu, chọn size, xem bảng size...): kèm sản phẩm để GA
+// biết thao tác diễn ra ở sản phẩm nào. `variant` ghi đè nhãn màu/size khi chưa chọn SKU.
+export function trackProductFeature(
+  name: FeatureEventName,
+  product: AnalyticsProduct,
+  sku?: ProductSku | null,
+  variant?: string,
+) {
+  if (!isAnalyticsEnabled()) return
+  const item = analyticsItem(product, sku)
+  trackFeature(name, {
+    item_id: item.item_id,
+    item_name: item.item_name,
+    item_brand: item.item_brand,
+    item_variant: variant || item.item_variant,
+  })
+}
+
+// `add_to_cart` và `remove_from_cart` theo định dạng thương mại điện tử của GA4.
+export function trackCartFeature(name: 'add_to_cart' | 'remove_from_cart', items: AnalyticsItem[]) {
+  trackFeature(name, { currency: CURRENCY, value: itemsValue(items), items })
+}
+
+// Đơn đặt thành công. `transaction_id` là mã đơn để GA4 không đếm trùng một đơn.
+export function trackPurchase(order: {
+  transactionId: string
+  value: number
+  coupon?: string
+  items: AnalyticsItem[]
+}) {
+  trackFeature('purchase', {
+    transaction_id: order.transactionId,
+    currency: CURRENCY,
+    value: toAmount(order.value),
+    coupon: order.coupon,
+    items: order.items,
+  })
+}
+
 export function useAnalytics() {
-  return { trackEvent, trackViewItem }
+  return { trackEvent, trackViewItem, trackFeature }
 }

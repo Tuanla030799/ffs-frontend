@@ -1,6 +1,13 @@
 import { httpClient } from '@/lib/http/httpClient'
 import { ApiError, type ApiEnvelope } from '@/types/http'
-import type { TrafficRangeDays, TrafficReport, TrafficTopPage, TrafficTotals } from './types'
+import type {
+  TrafficEngagement,
+  TrafficEvent,
+  TrafficRangeDays,
+  TrafficReport,
+  TrafficTopPage,
+  TrafficTotals,
+} from './types'
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
@@ -34,6 +41,28 @@ function normalizeTopPages(value: unknown): TrafficTopPage[] {
   }))
 }
 
+// Thiếu hoặc `null` (backend cũ, hoặc Google không trả phần này) thì giữ `null` để trang hiện
+// "chưa có số liệu" thay vì con số 0 trông như số thật.
+function normalizeEngagement(value: unknown): TrafficEngagement | null {
+  if (!value || typeof value !== 'object') return null
+  const row = asRecord(value)
+  return {
+    engagementSeconds: toNumber(row.engagementSeconds),
+    returningVisitors: toNumber(row.returningVisitors),
+  }
+}
+
+function normalizeEvents(value: unknown): TrafficEvent[] | null {
+  if (!Array.isArray(value)) return null
+  return asRecords(value)
+    .filter((item) => item.name)
+    .map((item) => ({
+      name: String(item.name),
+      count: toNumber(item.count),
+      visitors: toNumber(item.visitors),
+    }))
+}
+
 // Chuẩn hoá phòng thủ: khi `configured: false` BE có thể bỏ trống các phần còn lại, nên thiếu
 // field nào thì coi như 0/rỗng thay vì để biểu đồ nhận `undefined`/`NaN`.
 function normalizeTraffic(data: unknown, requestedDays: number): TrafficReport {
@@ -61,6 +90,9 @@ function normalizeTraffic(data: unknown, requestedDays: number): TrafficReport {
       })),
     topProducts: normalizeTopPages(row.topProducts),
     topBlogs: normalizeTopPages(row.topBlogs),
+    engagement: normalizeEngagement(row.engagement),
+    previousEngagement: normalizeEngagement(row.previousEngagement),
+    events: normalizeEvents(row.events),
     generatedAt: String(row.generatedAt || ''),
   }
 }

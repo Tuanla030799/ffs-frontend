@@ -95,7 +95,7 @@
                   <button
                     type="button"
                     class="mt-4 text-sm font-bold text-black/50 underline-offset-4 transition hover:text-black hover:underline"
-                    @click="removeItem(item.cart.id)"
+                    @click="handleRemoveItem(item)"
                   >
                     Xóa
                   </button>
@@ -334,6 +334,13 @@ import {
   UiSkeleton,
   UiTextarea,
 } from '@/components/ui'
+import {
+  analyticsItem,
+  trackCartFeature,
+  trackFeature,
+  trackPurchase,
+  type AnalyticsItem,
+} from '@/composables/useAnalytics'
 import { useCart, type CartItem } from '@/composables/useCart'
 import { isNotFoundError } from '@/composables/useNotFoundStatus'
 import { useToast } from '@/composables/useToast'
@@ -561,6 +568,22 @@ function focusField(field: CheckoutField) {
   })
 }
 
+// Dòng giỏ hàng theo định dạng sản phẩm của GA4; sản phẩm không còn bán chỉ còn tên lưu trong giỏ.
+function analyticsLine(item: EnrichedCartItem): AnalyticsItem {
+  if (item.product) return analyticsItem(item.product, item.sku, item.quantity)
+  return {
+    item_id: item.cart.productId,
+    item_name: item.cart.name,
+    price: item.unitPrice,
+    quantity: item.quantity,
+  }
+}
+
+function handleRemoveItem(item: EnrichedCartItem) {
+  trackCartFeature('remove_from_cart', [analyticsLine(item)])
+  removeItem(item.cart.id)
+}
+
 function changeQuantity(item: EnrichedCartItem, quantity: number) {
   const maxQuantity = item.stock > 0 ? item.stock : Number.POSITIVE_INFINITY
   setQuantity(item.cart.id, Math.min(Math.max(1, quantity), maxQuantity))
@@ -667,6 +690,7 @@ async function applyCoupon() {
   try {
     const data = await couponApi.validate({ code, subtotalAmount: subtotal.value })
 
+    trackFeature('apply_coupon', { coupon: data.couponCode || code, coupon_valid: data.valid })
     if (!data.valid) {
       setCoupon(null)
       couponMessageType.value = 'error'
@@ -698,6 +722,10 @@ async function submitOrder() {
   }
 
   submitting.value = true
+  // Chụp lại giỏ hàng trước khi gọi API: đặt xong thì giỏ và mã giảm giá bị xoá.
+  const purchasedItems = cartItems.value.map(analyticsLine)
+  const purchasedTotal = totalAmount.value
+  const purchasedCoupon = coupon.value?.code
   try {
     const { order } = await orderApi.create({
       customerName: form.fullName.trim(),
@@ -716,6 +744,13 @@ async function submitOrder() {
       })),
     })
 
+    // Không gửi tên, số điện thoại hay địa chỉ: chỉ mã đơn, số tiền và sản phẩm.
+    trackPurchase({
+      transactionId: order.orderCode || order.id,
+      value: order.totalAmount ?? purchasedTotal,
+      coupon: purchasedCoupon,
+      items: purchasedItems,
+    })
     clearCart()
     toast.push('Shop đã nhận thông tin và sẽ liên hệ xác nhận.', 'success', 'Đặt hàng thành công')
     await router.push({

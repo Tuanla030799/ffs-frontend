@@ -1,10 +1,23 @@
 <template>
   <UiCard :title="title" :description="description">
-    <ol v-if="rows.length" role="list" class="divide-y divide-[var(--ui-border)]">
+    <!-- `wide`: từ lg chia hai cột, đọc hết cột trái rồi sang cột phải (số hàng đặt bằng style). -->
+    <ol
+      v-if="rows.length"
+      role="list"
+      :class="
+        wide
+          ? '-mt-3 grid grid-cols-1 lg:grid-flow-col lg:grid-cols-2 lg:gap-x-10'
+          : 'divide-y divide-[var(--ui-border)]'
+      "
+      :style="
+        wide ? { gridTemplateRows: `repeat(${Math.ceil(rows.length / 2)}, auto)` } : undefined
+      "
+    >
       <li
         v-for="row in rows"
         :key="row.key"
-        class="flex items-start gap-3 py-3 first:pt-0 last:pb-0"
+        class="flex min-w-0 items-start gap-3 py-3"
+        :class="wide ? 'border-b border-[var(--ui-border)]' : 'first:pt-0 last:pb-0'"
       >
         <span
           class="w-5 shrink-0 text-sm font-semibold text-[var(--ui-text-soft)] tabular-nums"
@@ -30,10 +43,10 @@
           <p v-else class="line-clamp-2 text-sm font-medium break-words text-[var(--ui-text)]">
             {{ row.label }}
           </p>
-          <!-- Thanh mảnh để so sánh lượt xem giữa các dòng; con số nằm ngay bên phải. -->
+          <!-- Thanh mảnh để so sánh số lượt giữa các dòng; con số nằm ngay bên phải. -->
           <span class="mt-2 block h-1" aria-hidden="true">
             <span
-              v-if="row.views > 0"
+              v-if="row.count > 0"
               class="block h-full min-w-[3px] rounded-full bg-[var(--ui-primary)]"
               :style="{ width: `${row.width}%` }"
             />
@@ -41,8 +54,8 @@
         </div>
         <div class="shrink-0 text-right">
           <p class="text-sm font-semibold text-[var(--ui-text)] tabular-nums">
-            {{ formatCount(row.views) }}
-            <span class="font-normal text-[var(--ui-text-soft)]">lượt xem</span>
+            {{ formatCount(row.count) }}
+            <span class="font-normal text-[var(--ui-text-soft)]">{{ unit }}</span>
           </p>
           <p class="mt-0.5 text-xs text-[var(--ui-text-soft)] tabular-nums">
             {{ formatCount(row.visitors) }} khách
@@ -51,39 +64,58 @@
       </li>
     </ol>
     <p v-else class="text-sm text-[var(--ui-text-soft)]">{{ emptyText }}</p>
+
+    <UiButton
+      v-if="items.length > limit"
+      class="mt-4"
+      size="sm"
+      variant="ghost"
+      :aria-expanded="expanded"
+      @click="expanded = !expanded"
+    >
+      {{ expanded ? 'Thu gọn' : `Xem tất cả ${items.length} mục` }}
+    </UiButton>
   </UiCard>
 </template>
 
 <script setup lang="ts">
 import { ExternalLink } from 'lucide-vue-next'
-import { computed } from 'vue'
-import { UiCard } from '@/components/ui'
+import { computed, ref } from 'vue'
+import { UiButton, UiCard } from '@/components/ui'
 import { formatCount } from '@/modules/analytics/helpers'
-import type { TrafficTopPage } from '@/modules/analytics/types'
+import type { TrafficRankItem } from '@/modules/analytics/types'
 
+// Bảng xếp hạng dùng chung của trang Tổng quan: trang được xem nhiều, tính năng được dùng nhiều.
 const props = withDefaults(
   defineProps<{
     title: string
     description?: string
-    items: TrafficTopPage[]
+    // Đã xếp sẵn, nhiều nhất đứng trước.
+    items: TrafficRankItem[]
+    // Đơn vị đi sau con số chính, ví dụ "lượt xem".
+    unit?: string
     emptyText?: string
+    wide?: boolean
+    // Số dòng hiện sẵn; nhiều hơn thì có nút xem tất cả.
+    limit?: number
   }>(),
-  { description: '', emptyText: 'Chưa có dữ liệu.' },
+  { description: '', unit: 'lượt xem', emptyText: 'Chưa có dữ liệu.', wide: false, limit: 10 },
 )
 
-const maxViews = computed(() => props.items.reduce((max, item) => Math.max(max, item.views), 0))
+const expanded = ref(false)
+
+const maxCount = computed(() => props.items.reduce((max, item) => Math.max(max, item.count), 0))
 
 const rows = computed(() =>
-  props.items.map((item, index) => ({
-    key: `${index}-${item.slug}`,
+  (expanded.value ? props.items : props.items.slice(0, props.limit)).map((item, index) => ({
+    key: item.key,
     rank: index + 1,
-    // BE trả `name: null` khi không còn bản ghi ứng với slug: hiện slug thay cho tên.
-    label: item.name || item.slug || item.path || 'Không rõ',
+    label: item.label,
     // Chỉ tạo link cho đường dẫn nội bộ của storefront (bắt đầu bằng một dấu "/").
-    href: /^\/(?!\/)/.test(item.path) ? item.path : '',
-    views: item.views,
+    href: item.href && /^\/(?!\/)/.test(item.href) ? item.href : '',
+    count: item.count,
     visitors: item.visitors,
-    width: maxViews.value ? (item.views / maxViews.value) * 100 : 0,
+    width: maxCount.value ? (item.count / maxCount.value) * 100 : 0,
   })),
 )
 </script>

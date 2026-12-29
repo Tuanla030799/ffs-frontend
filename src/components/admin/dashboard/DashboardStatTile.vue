@@ -16,6 +16,7 @@
     >
       {{ value }}
     </p>
+    <p v-if="hint" class="mt-0.5 text-xs text-[var(--ui-text-soft)]">{{ hint }}</p>
     <!-- Mũi tên + dấu +/- đi kèm màu để chiều tăng giảm không chỉ dựa vào màu sắc. -->
     <p v-if="change" class="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
       <span class="inline-flex items-center gap-1 font-semibold" :class="changeClass">
@@ -45,6 +46,8 @@ const props = withDefaults(
   defineProps<{
     label: string
     value: string
+    // Dòng chú thích nhỏ dưới con số, ví dụ đơn vị tính hoặc tỉ lệ.
+    hint?: string
     size?: 'lg' | 'sm'
     // Thay đổi so với kỳ trước; `null` thì không hiện dòng so sánh.
     change?: PeriodChange | null
@@ -54,6 +57,7 @@ const props = withDefaults(
     linkLabel?: string
   }>(),
   {
+    hint: '',
     size: 'lg',
     change: null,
     compareLabel: '',
